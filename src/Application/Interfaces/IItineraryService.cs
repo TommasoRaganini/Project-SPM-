@@ -56,9 +56,11 @@ public interface IItineraryService
 
     /// <summary>
     /// Retrieves all fixed stops for the specified itinerary.
+    /// Draft itineraries require responsible editor authorization.
     /// </summary>
     Task<Result<IEnumerable<ItineraryStopResponse>>> GetStopsAsync(
         Guid itineraryId,
+        string? authenticatedEditorId = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -72,9 +74,11 @@ public interface IItineraryService
 
     /// <summary>
     /// Retrieves the consecutive segments formed by the ordered stops.
+    /// Draft itineraries require responsible editor authorization.
     /// </summary>
     Task<Result<IReadOnlyList<ItinerarySegmentResponse>>> GetSegmentsAsync(
         Guid itineraryId,
+        string? authenticatedEditorId = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>

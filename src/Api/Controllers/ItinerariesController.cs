@@ -233,20 +233,26 @@ public class ItinerariesController : ControllerBase
     /// </summary>
     [HttpGet("{id:guid}/stops")]
     [ProducesResponseType(typeof(IEnumerable<ItineraryStopResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetStops(
         [FromRoute] Guid id,
+        [FromHeader(Name = "X-Editor-Id")] string? editorId,
         CancellationToken cancellationToken)
     {
         var result = await _itineraryService.GetStopsAsync(
-            id, cancellationToken);
+            id, editorId, cancellationToken);
 
         if (result.IsFailure)
         {
-            return NotFound(new
-            {
-                error = result.Errors.FirstOrDefault()
-            });
+            var error = result.Errors.FirstOrDefault();
+
+            if (error == "Itinerary not found.")
+                return NotFound(new { error });
+
+            return StatusCode(
+                StatusCodes.Status403Forbidden,
+                new { error });
         }
 
         return Ok(result.Value);
@@ -287,14 +293,25 @@ public class ItinerariesController : ControllerBase
     /// </summary>
     [HttpGet("{id:guid}/segments")]
     [ProducesResponseType(typeof(IReadOnlyList<ItinerarySegmentResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetSegments(
         [FromRoute] Guid id,
+        [FromHeader(Name = "X-Editor-Id")] string? editorId,
         CancellationToken cancellationToken)
     {
-        var result = await _itineraryService.GetSegmentsAsync(id, cancellationToken);
+        var result = await _itineraryService.GetSegmentsAsync(id, editorId, cancellationToken);
         if (result.IsFailure)
-            return NotFound(new { error = result.Errors.FirstOrDefault() });
+        {
+            var error = result.Errors.FirstOrDefault();
+
+            if (error == "Itinerary not found.")
+                return NotFound(new { error });
+
+            return StatusCode(
+                StatusCodes.Status403Forbidden,
+                new { error });
+        }
 
         return Ok(result.Value);
     }

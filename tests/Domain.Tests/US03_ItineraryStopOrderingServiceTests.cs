@@ -17,8 +17,8 @@ public class US03_ItineraryStopOrderingServiceTests
 
         var result = await service.ReorderStopsAsync(
             itinerary.Id, new(new[] { first.Id, third.Id, second.Id }), "editor-alpha");
-        var stops = await service.GetStopsAsync(itinerary.Id);
-        var segments = await service.GetSegmentsAsync(itinerary.Id);
+        var stops = await service.GetStopsAsync(itinerary.Id, "editor-alpha");
+        var segments = await service.GetSegmentsAsync(itinerary.Id, "editor-alpha");
 
         result.IsSuccess.Should().BeTrue();
         repository.SaveCount.Should().Be(1);
@@ -58,7 +58,7 @@ public class US03_ItineraryStopOrderingServiceTests
         await repository.AddAsync(itinerary);
         var service = new ItineraryService(repository);
 
-        var segments = await service.GetSegmentsAsync(itinerary.Id);
+        var segments = await service.GetSegmentsAsync(itinerary.Id, "editor-alpha");
 
         segments.IsSuccess.Should().BeTrue();
         segments.Value.Should().BeEmpty();

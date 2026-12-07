@@ -190,4 +190,108 @@ public class US05_PublicCatalogServiceTests
         catalog.Message.Should().NotBeNullOrWhiteSpace("AC05: System must provide an understandable message");
         catalog.Message.Should().Be("No published itineraries available at this time.");
     }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("unauthorized-editor")]
+    public async Task AC04_GetStopsAsync_OnDraftItinerary_WithoutAuthorizedEditor_ShouldFail(string? editorId)
+    {
+        var repository = new InMemoryItineraryRepository();
+        var service = new ItineraryService(repository);
+
+        var draft = Itinerary.CreateDraft(
+            "Bozza Privata",
+            "Cultura",
+            "Non pubblicata",
+            "Umbria",
+            "editor-alpha").Value!;
+        draft.AddStop("Tappa 1", "Descrizione 1", 43.0, 12.0);
+        draft.AddStop("Tappa 2", "Descrizione 2", 43.1, 12.1);
+        await repository.AddAsync(draft);
+
+        var result = await service.GetStopsAsync(draft.Id, editorId, CancellationToken.None);
+
+        result.IsFailure.Should().BeTrue();
+        result.Errors.Should().Contain("You are not authorized to access this itinerary.");
+    }
+
+    [Fact]
+    public async Task AC04_GetStopsAsync_OnDraftForResponsibleEditor_AndOnPublishedWithoutAuth_ShouldSucceed()
+    {
+        var repository = new InMemoryItineraryRepository();
+        var service = new ItineraryService(repository);
+
+        var itinerary = Itinerary.CreateDraft(
+            "Itinerario Umbro",
+            "Cultura",
+            "Descrizione",
+            "Umbria",
+            "editor-alpha").Value!;
+        itinerary.AddStop("Tappa 1", "Descrizione 1", 43.0, 12.0);
+        itinerary.AddStop("Tappa 2", "Descrizione 2", 43.1, 12.1);
+        await repository.AddAsync(itinerary);
+
+        var draftByOwner = await service.GetStopsAsync(itinerary.Id, "editor-alpha", CancellationToken.None);
+        draftByOwner.IsSuccess.Should().BeTrue();
+        draftByOwner.Value.Should().HaveCount(2);
+
+        itinerary.Publish();
+        var publishedPublic = await service.GetStopsAsync(itinerary.Id, null, CancellationToken.None);
+        publishedPublic.IsSuccess.Should().BeTrue();
+        publishedPublic.Value.Should().HaveCount(2);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("unauthorized-editor")]
+    public async Task AC04_GetSegmentsAsync_OnDraftItinerary_WithoutAuthorizedEditor_ShouldFail(string? editorId)
+    {
+        var repository = new InMemoryItineraryRepository();
+        var service = new ItineraryService(repository);
+
+        var draft = Itinerary.CreateDraft(
+            "Bozza Privata",
+            "Cultura",
+            "Non pubblicata",
+            "Umbria",
+            "editor-alpha").Value!;
+        draft.AddStop("Tappa 1", "Descrizione 1", 43.0, 12.0);
+        draft.AddStop("Tappa 2", "Descrizione 2", 43.1, 12.1);
+        await repository.AddAsync(draft);
+
+        var result = await service.GetSegmentsAsync(draft.Id, editorId, CancellationToken.None);
+
+        result.IsFailure.Should().BeTrue();
+        result.Errors.Should().Contain("You are not authorized to access this itinerary.");
+    }
+
+    [Fact]
+    public async Task AC04_GetSegmentsAsync_OnDraftForResponsibleEditor_AndOnPublishedWithoutAuth_ShouldSucceed()
+    {
+        var repository = new InMemoryItineraryRepository();
+        var service = new ItineraryService(repository);
+
+        var itinerary = Itinerary.CreateDraft(
+            "Itinerario Umbro",
+            "Cultura",
+            "Descrizione",
+            "Umbria",
+            "editor-alpha").Value!;
+        itinerary.AddStop("Tappa 1", "Descrizione 1", 43.0, 12.0);
+        itinerary.AddStop("Tappa 2", "Descrizione 2", 43.1, 12.1);
+        await repository.AddAsync(itinerary);
+
+        var draftByOwner = await service.GetSegmentsAsync(itinerary.Id, "editor-alpha", CancellationToken.None);
+        draftByOwner.IsSuccess.Should().BeTrue();
+        draftByOwner.Value.Should().HaveCount(1);
+
+        itinerary.Publish();
+        var publishedPublic = await service.GetSegmentsAsync(itinerary.Id, null, CancellationToken.None);
+        publishedPublic.IsSuccess.Should().BeTrue();
+        publishedPublic.Value.Should().HaveCount(1);
+    }
 }

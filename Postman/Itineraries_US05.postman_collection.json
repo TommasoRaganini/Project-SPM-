@@ -134,6 +134,27 @@
       ]
     },
     {
+      "name": "4b. Attempt to Read Draft Stops Without Authentication (AC04)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/stops"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status code is 403 Forbidden (AC04: Draft stops cannot be read without authentication)\", function () {",
+              "    pm.response.to.have.status(403);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
       "name": "5. Add Stop 2 to Draft",
       "request": {
         "method": "POST",

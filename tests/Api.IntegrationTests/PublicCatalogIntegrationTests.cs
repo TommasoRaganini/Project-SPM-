@@ -71,6 +71,23 @@ public class PublicCatalogIntegrationTests
         stop2Msg.Content = JsonContent.Create(stop2);
         await _client.SendAsync(stop2Msg);
 
+        // 3b. Draft stops and segments must not be readable without responsible editor authorization (US05 AC04)
+        var unauthDraftStopsResponse = await _client.GetAsync($"/api/itineraries/{itineraryId}/stops");
+        unauthDraftStopsResponse.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        using var wrongEditorStopsMsg = new HttpRequestMessage(HttpMethod.Get, $"/api/itineraries/{itineraryId}/stops");
+        wrongEditorStopsMsg.Headers.Add("X-Editor-Id", "other-editor");
+        var wrongEditorStopsResponse = await _client.SendAsync(wrongEditorStopsMsg);
+        wrongEditorStopsResponse.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        using var ownerDraftStopsMsg = new HttpRequestMessage(HttpMethod.Get, $"/api/itineraries/{itineraryId}/stops");
+        ownerDraftStopsMsg.Headers.Add("X-Editor-Id", editorId);
+        var ownerDraftStopsResponse = await _client.SendAsync(ownerDraftStopsMsg);
+        ownerDraftStopsResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var unauthDraftSegmentsResponse = await _client.GetAsync($"/api/itineraries/{itineraryId}/segments");
+        unauthDraftSegmentsResponse.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
         // Publish itinerary
         using var pubMsg = new HttpRequestMessage(HttpMethod.Post, $"/api/itineraries/{itineraryId}/publish");
         pubMsg.Headers.Add("X-Editor-Id", editorId);
@@ -101,5 +118,16 @@ public class PublicCatalogIntegrationTests
         detail.Stops[1].Position.Should().Be(2);
         detail.Stops[1].Latitude.Should().Be(45.8167);
         detail.Stops[1].Longitude.Should().Be(9.2833);
+
+        // 6. Published stops and segments remain publicly accessible without authentication
+        var publicStopsResponse = await _client.GetAsync($"/api/itineraries/{itineraryId}/stops");
+        publicStopsResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        var publicStops = await publicStopsResponse.Content.ReadFromJsonAsync<List<ItineraryStopResponse>>();
+        publicStops.Should().HaveCount(2);
+        publicStops![0].Position.Should().Be(1);
+        publicStops[1].Position.Should().Be(2);
+
+        var publicSegmentsResponse = await _client.GetAsync($"/api/itineraries/{itineraryId}/segments");
+        publicSegmentsResponse.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 }

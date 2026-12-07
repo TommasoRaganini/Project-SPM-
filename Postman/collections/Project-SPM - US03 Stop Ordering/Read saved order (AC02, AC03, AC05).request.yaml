@@ -1,6 +1,8 @@
 $kind: http-request
 url: "{{baseUrl}}/api/itineraries/{{itineraryId}}/stops"
 method: GET
+headers:
+  X-Editor-Id: "{{editorId}}"
 scripts:
   - type: afterResponse
     code: |-

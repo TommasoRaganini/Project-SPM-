@@ -191,9 +191,11 @@ public class ItineraryService : IItineraryService
 
     /// <summary>
     /// Retrieves all fixed stops belonging to an itinerary.
+    /// Draft itineraries require responsible editor authorization.
     /// </summary>
     public async Task<Result<IEnumerable<ItineraryStopResponse>>> GetStopsAsync(
         Guid itineraryId,
+        string? authenticatedEditorId = null,
         CancellationToken cancellationToken = default)
     {
         var itinerary = await _repository.GetByIdAsync(
@@ -203,6 +205,12 @@ public class ItineraryService : IItineraryService
         {
             return Result<IEnumerable<ItineraryStopResponse>>.Failure(
                 "Itinerary not found.");
+        }
+
+        if (itinerary.Status == Domain.States.ItineraryStatus.Draft && !IsAuthorizedEditor(itinerary, authenticatedEditorId ?? string.Empty))
+        {
+            return Result<IEnumerable<ItineraryStopResponse>>.Failure(
+                "You are not authorized to access this itinerary.");
         }
 
         var stops = itinerary.GetOrderedStops()
@@ -241,14 +249,20 @@ public class ItineraryService : IItineraryService
 
     /// <summary>
     /// Derives the itinerary segments connecting consecutive stops in saved order.
+    /// Draft itineraries require responsible editor authorization.
     /// </summary>
     public async Task<Result<IReadOnlyList<ItinerarySegmentResponse>>> GetSegmentsAsync(
         Guid itineraryId,
+        string? authenticatedEditorId = null,
         CancellationToken cancellationToken = default)
     {
         var itinerary = await _repository.GetByIdAsync(itineraryId, cancellationToken);
         if (itinerary == null)
             return Result<IReadOnlyList<ItinerarySegmentResponse>>.Failure("Itinerary not found.");
+
+        if (itinerary.Status == Domain.States.ItineraryStatus.Draft && !IsAuthorizedEditor(itinerary, authenticatedEditorId ?? string.Empty))
+            return Result<IReadOnlyList<ItinerarySegmentResponse>>.Failure(
+                "You are not authorized to access this itinerary.");
 
         var stops = itinerary.GetOrderedStops().ToList();
         var segments = stops.Zip(stops.Skip(1),

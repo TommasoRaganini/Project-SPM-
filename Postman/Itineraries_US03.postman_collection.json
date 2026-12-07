@@ -230,7 +230,12 @@
       "name": "Read saved order (AC02, AC03, AC05)",
       "request": {
         "method": "GET",
-        "header": [],
+        "header": [
+          {
+            "key": "X-Editor-Id",
+            "value": "{{editorId}}"
+          }
+        ],
         "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/stops"
       },
       "event": [
@@ -256,7 +261,12 @@
       "name": "Read consecutive segments (AC04)",
       "request": {
         "method": "GET",
-        "header": [],
+        "header": [
+          {
+            "key": "X-Editor-Id",
+            "value": "{{editorId}}"
+          }
+        ],
         "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/segments"
       },
       "event": [

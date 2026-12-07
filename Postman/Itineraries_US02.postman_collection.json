@@ -143,7 +143,12 @@
 			],
 			"request": {
 				"method": "GET",
-				"header": [],
+				"header": [
+					{
+						"key": "X-Editor-Id",
+						"value": "editor-1"
+					}
+				],
 				"url": {
 					"raw": "http://localhost:5207/api/itineraries/{{itinerary_id}}/stops",
 					"protocol": "http",

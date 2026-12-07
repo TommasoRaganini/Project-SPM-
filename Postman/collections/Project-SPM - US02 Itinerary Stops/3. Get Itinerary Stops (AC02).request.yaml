@@ -1,6 +1,8 @@
 $kind: http-request
 url: http://localhost:5207/api/itineraries/{{itinerary_id}}/stops
 method: GET
+headers:
+  X-Editor-Id: editor-1
 scripts:
   - type: afterResponse
     code: |-

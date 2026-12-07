@@ -86,7 +86,7 @@ public class US02_ItineraryServiceStopsTests
         }, "editor-alpha");
 
         // Act
-        var result = await service.GetStopsAsync(itinerary.Id);
+        var result = await service.GetStopsAsync(itinerary.Id, "editor-alpha");
 
         // Assert
         result.IsSuccess.Should().BeTrue();

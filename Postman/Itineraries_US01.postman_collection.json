@@ -25,6 +25,7 @@
 							"});",
 							"if (jsonData.id) {",
 							"    pm.environment.set('created_itinerary_id', jsonData.id);",
+							"    pm.collectionVariables.set('created_itinerary_id', jsonData.id);",
 							"}"
 						],
 						"type": "text/javascript"
@@ -166,8 +167,13 @@
 							"    pm.response.to.have.status(200);",
 							"});",
 							"var jsonData = pm.response.json();",
+							"var items = jsonData.items;",
+							"pm.test('Public catalog returns items array', function () {",
+							"    pm.expect(items).to.be.an('array');",
+							"});",
 							"pm.test('Draft itineraries do not appear in public catalog', function () {",
-							"    pm.expect(jsonData.length).to.eql(0);",
+							"    var draftId = pm.collectionVariables.get('created_itinerary_id') || pm.environment.get('created_itinerary_id');",
+							"    pm.expect(items.some(i => i.id === draftId)).to.be.false;",
 							"});"
 						],
 						"type": "text/javascript"
