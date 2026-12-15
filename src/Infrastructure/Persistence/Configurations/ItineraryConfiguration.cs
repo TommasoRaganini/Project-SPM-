@@ -41,6 +41,7 @@ public class ItineraryConfiguration : IEntityTypeConfiguration<Itinerary>
             .IsRequired();
 
         builder.Property(x => x.ParticipationStatus)
+            .IsConcurrencyToken()
             .HasConversion<string>()
             .HasMaxLength(50)
             .IsRequired()

@@ -8,6 +8,10 @@ namespace Domain.Entities;
 /// </summary>
 public class ExperienceProposal
 {
+    public const int MaxOperatorIdLength = 100;
+    public const int MaxTitleLength = 200;
+    public const int MaxDescriptionLength = 2000;
+
     public Guid Id { get; private set; }
     public Guid ItineraryId { get; private set; }
     public Guid SegmentId { get; private set; }
@@ -57,12 +61,18 @@ public class ExperienceProposal
 
         if (string.IsNullOrWhiteSpace(operatorId))
             errors.Add("Operator identifier is required.");
+        else if (operatorId.Trim().Length > MaxOperatorIdLength)
+            errors.Add($"Operator identifier cannot exceed {MaxOperatorIdLength} characters.");
 
         if (string.IsNullOrWhiteSpace(title))
             errors.Add("Proposal title is required.");
+        else if (title.Trim().Length > MaxTitleLength)
+            errors.Add($"Proposal title cannot exceed {MaxTitleLength} characters.");
 
         if (string.IsNullOrWhiteSpace(description))
             errors.Add("Proposal description is required.");
+        else if (description.Trim().Length > MaxDescriptionLength)
+            errors.Add($"Proposal description cannot exceed {MaxDescriptionLength} characters.");
 
         if (double.IsNaN(latitude) || double.IsInfinity(latitude) || latitude < -90 || latitude > 90)
             errors.Add("Latitude must be between -90 and 90.");
@@ -78,6 +88,8 @@ public class ExperienceProposal
         {
             if (!price.HasValue || price.Value <= 0m)
                 errors.Add("A positive numeric price in euros per person is required for a paid experience.");
+            else if (price.Value > 99_999_999.99m || decimal.Round(price.Value, 2) != price.Value)
+                errors.Add("Price cannot exceed 99999999.99 euros or have more than two decimal places.");
         }
 
         if (durationMinutes.HasValue && durationMinutes.Value <= 0)

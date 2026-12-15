@@ -7,6 +7,28 @@ namespace Domain.Tests;
 
 public class US06_ItineraryParticipationDomainTests
 {
+    [Theory]
+    [InlineData(101, 200, 2000, "10.00", false)]
+    [InlineData(100, 201, 2000, "10.00", false)]
+    [InlineData(100, 200, 2001, "10.00", false)]
+    [InlineData(100, 200, 2000, "100000000", false)]
+    [InlineData(100, 200, 2000, "0.001", false)]
+    [InlineData(100, 200, 2000, "99999999.99", true)]
+    public void AC02_SubmitProposal_ShouldRespectStorageLimits(
+        int operatorLength, int titleLength, int descriptionLength, string price, bool accepted)
+    {
+        var itinerary = CreatePublishedItinerary();
+        itinerary.OpenParticipation("editor-alpha");
+        var result = itinerary.SubmitProposal(
+            itinerary.GetOrderedSegments().First().Id,
+            new string('o', operatorLength), new string('t', titleLength),
+            new string('d', descriptionLength), 41, 12, ExperiencePricingType.Paid,
+            decimal.Parse(price, System.Globalization.CultureInfo.InvariantCulture));
+
+        result.IsSuccess.Should().Be(accepted);
+        itinerary.Proposals.Should().HaveCount(accepted ? 1 : 0);
+    }
+
     [Fact]
     public void AC01_OpenParticipation_OnPublishedItinerary_ShouldTransitionToOpenParticipationState()
     {

@@ -23,15 +23,15 @@ public class ExperienceProposalConfiguration : IEntityTypeConfiguration<Experien
 
         builder.Property(x => x.OperatorId)
             .IsRequired()
-            .HasMaxLength(100);
+            .HasMaxLength(ExperienceProposal.MaxOperatorIdLength);
 
         builder.Property(x => x.Title)
             .IsRequired()
-            .HasMaxLength(200);
+            .HasMaxLength(ExperienceProposal.MaxTitleLength);
 
         builder.Property(x => x.Description)
             .IsRequired()
-            .HasMaxLength(2000);
+            .HasMaxLength(ExperienceProposal.MaxDescriptionLength);
 
         builder.Property(x => x.Latitude)
             .IsRequired();

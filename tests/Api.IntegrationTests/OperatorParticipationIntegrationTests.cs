@@ -3,8 +3,11 @@ using System.Net.Http.Json;
 using Api.IntegrationTests.Fixtures;
 using Application.DTOs.Requests;
 using Application.DTOs.Responses;
+using Domain.Entities;
 using Domain.States;
 using FluentAssertions;
+using Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 using Xunit;
 
 namespace Api.IntegrationTests;
@@ -17,6 +20,33 @@ public class OperatorParticipationIntegrationTests
     public OperatorParticipationIntegrationTests(CustomWebApplicationFactory factory)
     {
         _client = factory.CreateClient();
+    }
+
+    [Fact]
+    public async Task AC06_ConcurrentOpen_ShouldPersistOnlyOneHistoryEntry()
+    {
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseNpgsql(CustomWebApplicationFactory.TestConnectionString).Options;
+        await using var first = new ApplicationDbContext(options);
+        await using var second = new ApplicationDbContext(options);
+        var itinerary = Itinerary.CreateDraft("Trail", "Nature", "Test route", "Italy", "owner").Value!;
+        itinerary.AddStop("First", "Start", 41, 12);
+        itinerary.AddStop("Second", "End", 42, 13);
+        itinerary.Publish().IsSuccess.Should().BeTrue();
+        first.Itineraries.Add(itinerary);
+        await first.SaveChangesAsync();
+
+        // Both editors read Closed before either request saves its transition.
+        var stale = await second.Itineraries.SingleAsync(i => i.Id == itinerary.Id);
+        stale.RestoreState();
+        itinerary.OpenParticipation("owner").IsSuccess.Should().BeTrue();
+        stale.OpenParticipation("owner").IsSuccess.Should().BeTrue();
+        await first.SaveChangesAsync();
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => second.SaveChangesAsync());
+
+        var history = await first.ItineraryParticipationHistory
+            .Where(entry => entry.ItineraryId == itinerary.Id).ToListAsync();
+        history.Should().ContainSingle();
     }
 
     [Fact]
