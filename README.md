@@ -30,14 +30,15 @@ ProjectSPM.slnx
 │   └── Api/                    # Presentation layer (ASP.NET Core REST API, Swagger/OpenAPI)
 │       └── Controllers/        # ItinerariesController
 ├── tests/
-│   ├── Domain.Tests/           # Unit and service test suite (101 automated tests)
-│   └── Api.IntegrationTests/   # In-memory ASP.NET Core HTTP integration test suite (3 test suites)
+│   ├── Domain.Tests/           # Unit and service test suite (137+ automated tests)
+│   └── Api.IntegrationTests/   # ASP.NET Core + PostgreSQL HTTP integration test suite (4 test suites)
 └── Postman/
     ├── Itineraries_US01.postman_collection.json # Postman collection for US01
     ├── Itineraries_US02.postman_collection.json # Postman collection for US02
     ├── Itineraries_US03.postman_collection.json # Postman collection for US03
     ├── Itineraries_US04.postman_collection.json # Postman collection for US04
-    └── Itineraries_US05.postman_collection.json # Postman collection for US05
+    ├── Itineraries_US05.postman_collection.json # Postman collection for US05
+    └── Itineraries_US06.postman_collection.json # Postman collection for US06
 ```
 
 ### Key Patterns Applied
@@ -71,7 +72,7 @@ Execute the unit and domain tests:
 ```bash
 dotnet test ProjectSPM.sln
 ```
-*All 104 tests (101 unit/domain tests + 3 HTTP integration test suites) will execute and validate the system.*
+*All 141+ tests (137+ unit/domain tests + 4 HTTP integration test suites) will execute and validate the system.*
 
 ### 3. Launch the Backend API
 Start the ASP.NET Core Web API:
@@ -79,7 +80,7 @@ Start the ASP.NET Core Web API:
 dotnet run --project src/Api/Api.csproj --launch-profile "http"
 ```
 The API starts listening on **`http://localhost:5207`**.
-The database schema (`itineraries` and `itinerary_stops` tables) is migrated automatically on first run via `Migrate()`.
+The database schema (`itineraries`, `itinerary_stops`, `itinerary_segments`, `itinerary_participation_history`, and `experience_proposals` tables) is migrated automatically on first run via `Migrate()`.
 
 ---
 
@@ -126,6 +127,13 @@ Collections located in the `Postman/` directory:
   4. **Add Stops and Publish**: Populates draft with fixed stops and publishes it.
   5. **Browse Public Catalog Without Auth**: Lists published itineraries with title, theme, and description without authentication (verifies AC01, AC02).
   6. **Open Unified Itinerary Detail**: Tourist opens published itinerary receiving description, ordered stops, and map coordinates in a single call (verifies AC03).
+- **`Itineraries_US06.postman_collection.json`**:
+  1. **Setup Draft, Stops & Publish**: Creates a draft itinerary with 3 stops, verifies opening participation on a Draft is rejected (`400 Bad Request`), publishes it, and retrieves persisted detailed segments (`segment1Id`, `segment2Id`).
+  2. **Reject Proposal While Closed**: Verifies operator proposal submission is rejected with explanatory message (`400 Bad Request`, verifies AC03).
+  3. **Unauthorized Editor Rejection**: Verifies non-responsible editor cannot modify participation (`403 Forbidden`, verifies AC05).
+  4. **Open Participation & Submit Proposal**: Responsible editor opens participation (AC01, AC04), and authenticated operator submits a proposal linked to a segment (verifies AC02 and `201 Created`).
+  5. **Close Participation & Verify Catalog**: Editor closes participation without altering `Published` status (AC04), subsequent proposals are rejected (AC03), and public detail remains accessible.
+  6. **Audit History**: Retrieves chronological participation state transitions with editor, date, and time (verifies AC06).
 
 ---
 
@@ -186,3 +194,15 @@ Collections located in the `Postman/` directory:
 | **AC03** | When opening an itinerary, the tourist sees description, fixed stops in order, and map positions. | `GET /api/itineraries/public-catalog/{id}` returns unified `PublicItineraryDetailResponse` with metadata and ordered stops with coordinates. |
 | **AC04** | Itineraries in Draft status do not appear in the list and cannot be browsed through public views. | `PublishedState` filters drafts out of catalog; public view endpoint rejects drafts with `404 Not Found`. |
 | **AC05** | When there are no published itineraries, system shows an understandable message instead of an empty list without explanation. | `PublicCatalogResponse.Message` returns `"No published itineraries available at this time."` when items count is 0. |
+
+### US06: Open Itinerary to Participation by Economic Operators
+> *As an editor, I want to open an itinerary to participation by economic operators, so that they can propose optional experiences to associate with its segments.*
+
+| Criterion | Description | Implementation Details |
+|---|---|---|
+| **AC01** | The editor can set the participation status of a published itinerary to `Open`. | `POST /api/itineraries/{id}/participation/open` (and `PUT /api/itineraries/{id}/participation`) transitions `IParticipationState` to `OpenParticipationState` on published itineraries only. |
+| **AC02** | When participation is `Open`, operators can submit proposals referring to the itinerary’s segments. | `POST /api/itineraries/{id}/segments/{segmentId}/proposals` validates `OpenParticipationState` and persists `ExperienceProposal` linked to the segment. |
+| **AC03** | When participation is `Closed`, the system rejects new proposals with an explanatory message. | `ClosedParticipationState.ValidateProposalSubmission()` rejects submissions with `"Participation for this itinerary is closed. New experience proposals cannot be submitted."`. |
+| **AC04** | The itinerary’s `Published` status does not change following the opening or closing of participation. | `IItineraryState` and `IParticipationState` operate as orthogonal state machines; `Status` remains `Published`. |
+| **AC05** | Changing the participation status is allowed only to an authorized editor. | `IsAuthorizedEditor` / domain owner check enforces `ResponsibleEditorId` match; unauthorized callers receive `403 Forbidden`. |
+| **AC06** | The system retains editor, date and time of every participation status change. | `ItineraryParticipationHistoryEntry` records `EditorId`, `PreviousStatus`, `NewStatus`, and `ChangedAtUtc` in `itinerary_participation_history`, exposed via `GET /api/itineraries/{id}/participation/history`. |

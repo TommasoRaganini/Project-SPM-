@@ -1,0 +1,547 @@
+{
+  "info": {
+    "name": "Project-SPM - US06 Operator Participation",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5207"
+    },
+    {
+      "key": "editorId",
+      "value": "editor-us06"
+    },
+    {
+      "key": "unauthorizedEditorId",
+      "value": "editor-intruder"
+    },
+    {
+      "key": "operatorId",
+      "value": "operator-winery-01"
+    },
+    {
+      "key": "itineraryId",
+      "value": ""
+    },
+    {
+      "key": "segment1Id",
+      "value": ""
+    },
+    {
+      "key": "segment2Id",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Create Draft Itinerary (Setup)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Editor-Id",
+            "value": "{{editorId}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Val d'Orcia Wine & Abbeys\",\n  \"theme\": \"Food & Heritage\",\n  \"description\": \"Scenic route across Renaissance towns, vineyards and Romanesque abbeys.\",\n  \"geographicalArea\": \"Val d'Orcia, Tuscany\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status code is 201 Created\", function () {",
+              "    pm.response.to.have.status(201);",
+              "});",
+              "var jsonData = pm.response.json();",
+              "pm.test(\"Draft created with Closed participation\", function () {",
+              "    pm.expect(jsonData.status).to.eql(\"Draft\");",
+              "    pm.expect(jsonData.participationStatus).to.eql(\"Closed\");",
+              "});",
+              "pm.collectionVariables.set(\"itineraryId\", jsonData.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Add Fixed Stop 1 (Setup)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Editor-Id",
+            "value": "{{editorId}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/stops",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Pienza\",\n  \"description\": \"Renaissance ideal city square\",\n  \"latitude\": 43.0768,\n  \"longitude\": 11.6787\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status code is 201 Created\", function () {",
+              "    pm.response.to.have.status(201);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Add Fixed Stop 2 (Setup)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Editor-Id",
+            "value": "{{editorId}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/stops",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"San Quirico d'Orcia\",\n  \"description\": \"Historic village along Via Francigena\",\n  \"latitude\": 43.0583,\n  \"longitude\": 11.6033\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status code is 201 Created\", function () {",
+              "    pm.response.to.have.status(201);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Add Fixed Stop 3 (Setup)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Editor-Id",
+            "value": "{{editorId}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/stops",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Sant'Antimo Abbey\",\n  \"description\": \"Romanesque Benedictine abbey\",\n  \"latitude\": 42.9994,\n  \"longitude\": 11.5156\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status code is 201 Created\", function () {",
+              "    pm.response.to.have.status(201);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Reject Opening Participation on Draft Itinerary (AC01 - 400 Bad Request)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Editor-Id",
+            "value": "{{editorId}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/participation/open"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status code is 400 Bad Request (AC01: Draft cannot open participation)\", function () {",
+              "    pm.response.to.have.status(400);",
+              "});",
+              "var jsonData = pm.response.json();",
+              "pm.test(\"Returns explanatory validation error\", function () {",
+              "    pm.expect(jsonData.errors).to.include(\"Participation can only be managed for published itineraries.\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Publish Itinerary (Prerequisite - Initially Closed)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Editor-Id",
+            "value": "{{editorId}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/publish"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status code is 200 OK\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "var jsonData = pm.response.json();",
+              "pm.test(\"Itinerary is Published and participation remains Closed\", function () {",
+              "    pm.expect(jsonData.status).to.eql(\"Published\");",
+              "    pm.expect(jsonData.participationStatus).to.eql(\"Closed\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Read Detailed Route Segments (Setup)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/segments/details"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status code is 200 OK\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "var segments = pm.response.json();",
+              "pm.test(\"Returns 2 ordered route segments\", function () {",
+              "    pm.expect(segments).to.be.an(\"array\").with.lengthOf(2);",
+              "    pm.expect(segments[0].position).to.eql(1);",
+              "    pm.expect(segments[1].position).to.eql(2);",
+              "});",
+              "pm.collectionVariables.set(\"segment1Id\", segments[0].id);",
+              "pm.collectionVariables.set(\"segment2Id\", segments[1].id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "8. Reject Proposal When Participation is Initially Closed (AC03 - 400 Bad Request)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Operator-Id",
+            "value": "{{operatorId}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/segments/{{segment1Id}}/proposals",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Orcia Winery Cellar Tasting\",\n  \"description\": \"Guided tasting of local wines and pecorino cheese\",\n  \"latitude\": 43.0650,\n  \"longitude\": 11.6400,\n  \"pricingType\": \"Paid\",\n  \"price\": 35.00,\n  \"durationMinutes\": 90\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status code is 400 Bad Request (AC03: Closed participation rejects proposals)\", function () {",
+              "    pm.response.to.have.status(400);",
+              "});",
+              "var jsonData = pm.response.json();",
+              "pm.test(\"Returns explanatory rejection message\", function () {",
+              "    pm.expect(jsonData.errors).to.include(\"Participation for this itinerary is closed. New experience proposals cannot be submitted.\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "9. Reject Participation Modification by Unauthorized Editor (AC05 - 403 Forbidden)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Editor-Id",
+            "value": "{{unauthorizedEditorId}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/participation/open"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status code is 403 Forbidden (AC05: Unauthorized editor rejected)\", function () {",
+              "    pm.response.to.have.status(403);",
+              "});",
+              "var jsonData = pm.response.json();",
+              "pm.test(\"Returns authorization error\", function () {",
+              "    pm.expect(jsonData.error).to.eql(\"You are not authorized to modify participation for this itinerary.\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10. Open Participation on Published Itinerary (AC01, AC04)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Editor-Id",
+            "value": "{{editorId}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/participation/open"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status code is 200 OK (AC01)\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "var jsonData = pm.response.json();",
+              "pm.test(\"Participation is Open and itinerary remains Published (AC01, AC04)\", function () {",
+              "    pm.expect(jsonData.participationStatus).to.eql(\"Open\");",
+              "    pm.expect(jsonData.canAcceptProposals).to.eql(true);",
+              "    pm.expect(jsonData.itineraryStatus).to.eql(\"Published\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11. Submit Operator Proposal on Segment When Open (AC02 - 201 Created)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Operator-Id",
+            "value": "{{operatorId}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/segments/{{segment1Id}}/proposals",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Orcia Winery Cellar Tasting\",\n  \"description\": \"Guided tasting of local wines and pecorino cheese\",\n  \"latitude\": 43.0650,\n  \"longitude\": 11.6400,\n  \"pricingType\": \"Paid\",\n  \"price\": 35.00,\n  \"durationMinutes\": 90\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status code is 201 Created (AC02)\", function () {",
+              "    pm.response.to.have.status(201);",
+              "});",
+              "var jsonData = pm.response.json();",
+              "pm.test(\"Proposal is saved in PendingApproval status linked to segment and operator\", function () {",
+              "    pm.expect(jsonData.itineraryId).to.eql(pm.collectionVariables.get(\"itineraryId\"));",
+              "    pm.expect(jsonData.segmentId).to.eql(pm.collectionVariables.get(\"segment1Id\"));",
+              "    pm.expect(jsonData.operatorId).to.eql(pm.collectionVariables.get(\"operatorId\"));",
+              "    pm.expect(jsonData.status).to.eql(\"PendingApproval\");",
+              "    pm.expect(jsonData.price).to.eql(35);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "12. Close Participation and Preserve Published Status (AC03, AC04)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Editor-Id",
+            "value": "{{editorId}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/participation/close"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status code is 200 OK\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "var jsonData = pm.response.json();",
+              "pm.test(\"Participation is Closed and itinerary remains Published (AC03, AC04)\", function () {",
+              "    pm.expect(jsonData.participationStatus).to.eql(\"Closed\");",
+              "    pm.expect(jsonData.canAcceptProposals).to.eql(false);",
+              "    pm.expect(jsonData.itineraryStatus).to.eql(\"Published\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "13. Reject New Proposal After Closing Participation (AC03 - 400 Bad Request)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Operator-Id",
+            "value": "{{operatorId}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/segments/{{segment2Id}}/proposals",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Abbey Olive Grove Walk\",\n  \"description\": \"Guided walk and olive oil tasting\",\n  \"latitude\": 43.0200,\n  \"longitude\": 11.5500,\n  \"pricingType\": \"Free\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status code is 400 Bad Request (AC03: Closed participation rejects proposals)\", function () {",
+              "    pm.response.to.have.status(400);",
+              "});",
+              "var jsonData = pm.response.json();",
+              "pm.test(\"Returns explanatory rejection message\", function () {",
+              "    pm.expect(jsonData.errors).to.include(\"Participation for this itinerary is closed. New experience proposals cannot be submitted.\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "14. Verify Published Status Unchanged in Public Catalog (AC04)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/itineraries/public-catalog/{{itineraryId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status code is 200 OK (AC04: Itinerary remains Published in public catalog)\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "var jsonData = pm.response.json();",
+              "pm.test(\"Public detail is intact with all 3 stops\", function () {",
+              "    pm.expect(jsonData.id).to.eql(pm.collectionVariables.get(\"itineraryId\"));",
+              "    pm.expect(jsonData.stops).to.be.an(\"array\").with.lengthOf(3);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "15. Consult Participation Change Audit History (AC06)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Editor-Id",
+            "value": "{{editorId}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/participation/history"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status code is 200 OK (AC06)\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "var history = pm.response.json();",
+              "pm.test(\"Records editor, date and time for both Open and Close transitions (AC06)\", function () {",
+              "    pm.expect(history).to.be.an(\"array\").with.lengthOf(2);",
+              "    pm.expect(history[0].editorId).to.eql(pm.collectionVariables.get(\"editorId\"));",
+              "    pm.expect(history[0].previousStatus).to.eql(\"Closed\");",
+              "    pm.expect(history[0].newStatus).to.eql(\"Open\");",
+              "    pm.expect(isNaN(Date.parse(history[0].changedAtUtc))).to.be.false;",
+              "    pm.expect(history[1].editorId).to.eql(pm.collectionVariables.get(\"editorId\"));",
+              "    pm.expect(history[1].previousStatus).to.eql(\"Open\");",
+              "    pm.expect(history[1].newStatus).to.eql(\"Closed\");",
+              "    pm.expect(Date.parse(history[1].changedAtUtc)).to.be.at.least(Date.parse(history[0].changedAtUtc));",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
+

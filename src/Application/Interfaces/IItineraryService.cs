@@ -82,10 +82,77 @@ public interface IItineraryService
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Retrieves detailed consecutive segments including segment identifiers and stop names.
+    /// Draft itineraries require responsible editor authorization.
+    /// </summary>
+    Task<Result<IReadOnlyList<ItinerarySegmentDetailResponse>>> GetDetailedSegmentsAsync(
+        Guid itineraryId,
+        string? authenticatedEditorId = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Publishes a draft itinerary once prerequisites are satisfied.
     /// </summary>
     Task<Result<ItineraryResponse>> PublishItineraryAsync(
         Guid id,
         string authenticatedEditorId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Opens a published itinerary to participation by economic operators (US06).
+    /// </summary>
+    Task<Result<ItineraryParticipationResponse>> OpenParticipationAsync(
+        Guid id,
+        string authenticatedEditorId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Closes a published itinerary to new operator experience proposals (US06).
+    /// </summary>
+    Task<Result<ItineraryParticipationResponse>> CloseParticipationAsync(
+        Guid id,
+        string authenticatedEditorId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Updates the participation status (Open or Closed) of a published itinerary (US06).
+    /// </summary>
+    Task<Result<ItineraryParticipationResponse>> UpdateParticipationStatusAsync(
+        Guid id,
+        UpdateParticipationStatusRequest request,
+        string authenticatedEditorId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Retrieves the participation state, available segments, and (for the authorized editor) change history.
+    /// </summary>
+    Task<Result<ItineraryParticipationResponse>> GetParticipationAsync(
+        Guid id,
+        string? authenticatedEditorId = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Retrieves the audit trail of participation status changes for the authorized editor (US06 AC06).
+    /// </summary>
+    Task<Result<IReadOnlyList<ParticipationHistoryEntryResponse>>> GetParticipationHistoryAsync(
+        Guid id,
+        string authenticatedEditorId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Retrieves published itineraries currently open for participation by authenticated economic operators.
+    /// </summary>
+    Task<Result<IReadOnlyList<ItineraryResponse>>> GetOpenItinerariesForOperatorsAsync(
+        string authenticatedOperatorId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Submits a new experience proposal associated with an existing segment of an itinerary open to participation (US06 AC02, AC03).
+    /// </summary>
+    Task<Result<ExperienceProposalResponse>> SubmitProposalAsync(
+        Guid itineraryId,
+        Guid segmentId,
+        SubmitExperienceProposalRequest request,
+        string authenticatedOperatorId,
         CancellationToken cancellationToken = default);
 }

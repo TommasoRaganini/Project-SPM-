@@ -1,4 +1,3 @@
-
 using Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -13,6 +12,9 @@ public class ApplicationDbContext : DbContext
 
     public DbSet<Itinerary> Itineraries => Set<Itinerary>();
     public DbSet<ItineraryStop> ItineraryStops => Set<ItineraryStop>();
+    public DbSet<ItinerarySegment> ItinerarySegments => Set<ItinerarySegment>();
+    public DbSet<ItineraryParticipationHistoryEntry> ItineraryParticipationHistory => Set<ItineraryParticipationHistoryEntry>();
+    public DbSet<ExperienceProposal> ExperienceProposals => Set<ExperienceProposal>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

@@ -1,0 +1,20 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/{{itineraryId}}/participation/close"
+method: POST
+headers:
+  X-Editor-Id: "{{editorId}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status code is 200 OK", function () {
+          pm.response.to.have.status(200);
+      });
+      var jsonData = pm.response.json();
+      pm.test("Participation is Closed and itinerary remains Published (AC03, AC04)", function () {
+          pm.expect(jsonData.participationStatus).to.eql("Closed");
+          pm.expect(jsonData.canAcceptProposals).to.eql(false);
+          pm.expect(jsonData.itineraryStatus).to.eql("Published");
+      });
+    language: text/javascript
+order: 12000
+

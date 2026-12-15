@@ -1,0 +1,18 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/{{itineraryId}}/participation/open"
+method: POST
+headers:
+  X-Editor-Id: "{{editorId}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status code is 400 Bad Request (AC01: Draft cannot open participation)", function () {
+          pm.response.to.have.status(400);
+      });
+      var jsonData = pm.response.json();
+      pm.test("Returns explanatory validation error", function () {
+          pm.expect(jsonData.errors).to.include("Participation can only be managed for published itineraries.");
+      });
+    language: text/javascript
+order: 5000
+

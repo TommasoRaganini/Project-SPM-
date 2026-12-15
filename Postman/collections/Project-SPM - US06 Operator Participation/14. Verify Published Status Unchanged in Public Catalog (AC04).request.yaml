@@ -1,0 +1,17 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/public-catalog/{{itineraryId}}"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status code is 200 OK (AC04: Itinerary remains Published in public catalog)", function () {
+          pm.response.to.have.status(200);
+      });
+      var jsonData = pm.response.json();
+      pm.test("Public detail is intact with all 3 stops", function () {
+          pm.expect(jsonData.id).to.eql(pm.collectionVariables.get("itineraryId"));
+          pm.expect(jsonData.stops).to.be.an("array").with.lengthOf(3);
+      });
+    language: text/javascript
+order: 14000
+
