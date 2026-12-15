@@ -1,4 +1,3 @@
-
 using Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -51,17 +50,48 @@ public class ItineraryConfiguration : IEntityTypeConfiguration<Itinerary>
         builder.Ignore(x => x.State);
         builder.Ignore(x => x.ParticipationState);
 
-        // One-to-Many relationship:
-        // One itinerary can have multiple fixed stops
+        // One-to-Many: fixed stops
         builder.HasMany(x => x.Stops)
             .WithOne()
             .HasForeignKey(s => s.ItineraryId)
             .IsRequired()
             .OnDelete(DeleteBehavior.Cascade);
 
-        // Configure the backing field
         builder.Navigation(x => x.Stops)
             .HasField("_stops")
+            .UsePropertyAccessMode(PropertyAccessMode.Field);
+
+        // One-to-Many: consecutive segments
+        builder.HasMany(x => x.Segments)
+            .WithOne()
+            .HasForeignKey(s => s.ItineraryId)
+            .IsRequired()
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.Navigation(x => x.Segments)
+            .HasField("_segments")
+            .UsePropertyAccessMode(PropertyAccessMode.Field);
+
+        // One-to-Many: participation status change history (US06 AC06)
+        builder.HasMany(x => x.ParticipationHistory)
+            .WithOne()
+            .HasForeignKey(h => h.ItineraryId)
+            .IsRequired()
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.Navigation(x => x.ParticipationHistory)
+            .HasField("_participationHistory")
+            .UsePropertyAccessMode(PropertyAccessMode.Field);
+
+        // One-to-Many: operator experience proposals
+        builder.HasMany(x => x.Proposals)
+            .WithOne()
+            .HasForeignKey(p => p.ItineraryId)
+            .IsRequired()
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.Navigation(x => x.Proposals)
+            .HasField("_proposals")
             .UsePropertyAccessMode(PropertyAccessMode.Field);
     }
 }

@@ -3,6 +3,7 @@ using Application.DTOs.Responses;
 using Application.Interfaces;
 using Domain.Common;
 using Domain.Entities;
+using Domain.States;
 
 namespace Application.Services;
 
@@ -55,7 +56,7 @@ public class ItineraryService : IItineraryService
                 "Itinerary not found.");
         }
 
-        if (itinerary.Status == Domain.States.ItineraryStatus.Draft && !IsAuthorizedEditor(itinerary, authenticatedEditorId))
+        if (itinerary.Status == ItineraryStatus.Draft && !IsAuthorizedEditor(itinerary, authenticatedEditorId))
         {
             return Result<ItineraryResponse>.Failure(
                 "You are not authorized to access this itinerary.");
@@ -93,7 +94,7 @@ public class ItineraryService : IItineraryService
             return Result<PublicItineraryDetailResponse>.Failure("Itinerary not found.");
         }
 
-        if (itinerary.Status != Domain.States.ItineraryStatus.Published)
+        if (itinerary.Status != ItineraryStatus.Published)
         {
             return Result<PublicItineraryDetailResponse>.Failure(
                 "Itinerary is not published.");
@@ -207,7 +208,7 @@ public class ItineraryService : IItineraryService
                 "Itinerary not found.");
         }
 
-        if (itinerary.Status == Domain.States.ItineraryStatus.Draft && !IsAuthorizedEditor(itinerary, authenticatedEditorId ?? string.Empty))
+        if (itinerary.Status == ItineraryStatus.Draft && !IsAuthorizedEditor(itinerary, authenticatedEditorId ?? string.Empty))
         {
             return Result<IEnumerable<ItineraryStopResponse>>.Failure(
                 "You are not authorized to access this itinerary.");
@@ -248,7 +249,7 @@ public class ItineraryService : IItineraryService
     }
 
     /// <summary>
-    /// Derives the itinerary segments connecting consecutive stops in saved order.
+    /// Returns the itinerary segments connecting consecutive stops in saved order.
     /// Draft itineraries require responsible editor authorization.
     /// </summary>
     public async Task<Result<IReadOnlyList<ItinerarySegmentResponse>>> GetSegmentsAsync(
@@ -260,14 +261,44 @@ public class ItineraryService : IItineraryService
         if (itinerary == null)
             return Result<IReadOnlyList<ItinerarySegmentResponse>>.Failure("Itinerary not found.");
 
-        if (itinerary.Status == Domain.States.ItineraryStatus.Draft && !IsAuthorizedEditor(itinerary, authenticatedEditorId ?? string.Empty))
+        if (itinerary.Status == ItineraryStatus.Draft && !IsAuthorizedEditor(itinerary, authenticatedEditorId ?? string.Empty))
             return Result<IReadOnlyList<ItinerarySegmentResponse>>.Failure(
                 "You are not authorized to access this itinerary.");
 
+        var orderedSegments = itinerary.GetOrderedSegments().ToList();
+        if (orderedSegments.Count > 0)
+        {
+            var mapped = orderedSegments
+                .Select(segment => new ItinerarySegmentResponse(segment.FromStopId, segment.ToStopId))
+                .ToList();
+            return Result<IReadOnlyList<ItinerarySegmentResponse>>.Success(mapped);
+        }
+
         var stops = itinerary.GetOrderedStops().ToList();
-        var segments = stops.Zip(stops.Skip(1),
+        var fallbackSegments = stops.Zip(stops.Skip(1),
             (from, to) => new ItinerarySegmentResponse(from.Id, to.Id)).ToList();
-        return Result<IReadOnlyList<ItinerarySegmentResponse>>.Success(segments);
+        return Result<IReadOnlyList<ItinerarySegmentResponse>>.Success(fallbackSegments);
+    }
+
+    /// <summary>
+    /// Returns detailed segments including segment identifiers and stop names.
+    /// Draft itineraries require responsible editor authorization.
+    /// </summary>
+    public async Task<Result<IReadOnlyList<ItinerarySegmentDetailResponse>>> GetDetailedSegmentsAsync(
+        Guid itineraryId,
+        string? authenticatedEditorId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var itinerary = await _repository.GetByIdAsync(itineraryId, cancellationToken);
+        if (itinerary == null)
+            return Result<IReadOnlyList<ItinerarySegmentDetailResponse>>.Failure("Itinerary not found.");
+
+        if (itinerary.Status == ItineraryStatus.Draft && !IsAuthorizedEditor(itinerary, authenticatedEditorId ?? string.Empty))
+            return Result<IReadOnlyList<ItinerarySegmentDetailResponse>>.Failure(
+                "You are not authorized to access this itinerary.");
+
+        return Result<IReadOnlyList<ItinerarySegmentDetailResponse>>.Success(
+            MapDetailedSegments(itinerary));
     }
 
     /// <summary>
@@ -296,9 +327,195 @@ public class ItineraryService : IItineraryService
             ItineraryResponse.FromEntity(itinerary));
     }
 
-    /// <summary>
-    /// Checks whether the authenticated editor matches the responsible editor.
-    /// </summary>
+    public async Task<Result<ItineraryParticipationResponse>> OpenParticipationAsync(
+        Guid id,
+        string authenticatedEditorId,
+        CancellationToken cancellationToken = default)
+    {
+        var itinerary = await _repository.GetByIdAsync(id, cancellationToken);
+        if (itinerary == null)
+            return Result<ItineraryParticipationResponse>.Failure("Itinerary not found.");
+
+        if (!IsAuthorizedEditor(itinerary, authenticatedEditorId))
+            return Result<ItineraryParticipationResponse>.Failure(
+                "You are not authorized to modify participation for this itinerary.");
+
+        var openResult = itinerary.OpenParticipation(authenticatedEditorId);
+        if (openResult.IsFailure)
+            return Result<ItineraryParticipationResponse>.Failure(openResult.Errors);
+
+        await _repository.SaveChangesAsync(cancellationToken);
+
+        return Result<ItineraryParticipationResponse>.Success(
+            MapParticipationToResponse(itinerary, includeHistory: true));
+    }
+
+    public async Task<Result<ItineraryParticipationResponse>> CloseParticipationAsync(
+        Guid id,
+        string authenticatedEditorId,
+        CancellationToken cancellationToken = default)
+    {
+        var itinerary = await _repository.GetByIdAsync(id, cancellationToken);
+        if (itinerary == null)
+            return Result<ItineraryParticipationResponse>.Failure("Itinerary not found.");
+
+        if (!IsAuthorizedEditor(itinerary, authenticatedEditorId))
+            return Result<ItineraryParticipationResponse>.Failure(
+                "You are not authorized to modify participation for this itinerary.");
+
+        var closeResult = itinerary.CloseParticipation(authenticatedEditorId);
+        if (closeResult.IsFailure)
+            return Result<ItineraryParticipationResponse>.Failure(closeResult.Errors);
+
+        await _repository.SaveChangesAsync(cancellationToken);
+
+        return Result<ItineraryParticipationResponse>.Success(
+            MapParticipationToResponse(itinerary, includeHistory: true));
+    }
+
+    public async Task<Result<ItineraryParticipationResponse>> UpdateParticipationStatusAsync(
+        Guid id,
+        UpdateParticipationStatusRequest request,
+        string authenticatedEditorId,
+        CancellationToken cancellationToken = default)
+    {
+        var itinerary = await _repository.GetByIdAsync(id, cancellationToken);
+        if (itinerary == null)
+            return Result<ItineraryParticipationResponse>.Failure("Itinerary not found.");
+
+        if (!IsAuthorizedEditor(itinerary, authenticatedEditorId))
+            return Result<ItineraryParticipationResponse>.Failure(
+                "You are not authorized to modify participation for this itinerary.");
+
+        if (!itinerary.State.CanManageParticipation)
+            return Result<ItineraryParticipationResponse>.Failure(
+                "Participation can only be managed for published itineraries.");
+
+        if (string.IsNullOrWhiteSpace(request?.Status) ||
+            int.TryParse(request.Status.Trim(), out _) ||
+            !Enum.TryParse<ParticipationStatus>(request.Status.Trim(), ignoreCase: true, out var targetStatus) ||
+            !Enum.IsDefined(typeof(ParticipationStatus), targetStatus))
+        {
+            return Result<ItineraryParticipationResponse>.Failure(
+                "Participation status must be either 'Open' or 'Closed'.");
+        }
+
+        var transitionResult = targetStatus == ParticipationStatus.Open
+            ? itinerary.OpenParticipation(authenticatedEditorId)
+            : itinerary.CloseParticipation(authenticatedEditorId);
+
+        if (transitionResult.IsFailure)
+            return Result<ItineraryParticipationResponse>.Failure(transitionResult.Errors);
+
+        await _repository.SaveChangesAsync(cancellationToken);
+
+        return Result<ItineraryParticipationResponse>.Success(
+            MapParticipationToResponse(itinerary, includeHistory: true));
+    }
+
+    public async Task<Result<ItineraryParticipationResponse>> GetParticipationAsync(
+        Guid id,
+        string? authenticatedEditorId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var itinerary = await _repository.GetByIdAsync(id, cancellationToken);
+        if (itinerary == null)
+            return Result<ItineraryParticipationResponse>.Failure("Itinerary not found.");
+
+        var isOwner = IsAuthorizedEditor(itinerary, authenticatedEditorId ?? string.Empty);
+        if (itinerary.Status == ItineraryStatus.Draft && !isOwner)
+            return Result<ItineraryParticipationResponse>.Failure(
+                "You are not authorized to access this itinerary.");
+
+        return Result<ItineraryParticipationResponse>.Success(
+            MapParticipationToResponse(itinerary, includeHistory: isOwner));
+    }
+
+    public async Task<Result<IReadOnlyList<ParticipationHistoryEntryResponse>>> GetParticipationHistoryAsync(
+        Guid id,
+        string authenticatedEditorId,
+        CancellationToken cancellationToken = default)
+    {
+        var itinerary = await _repository.GetByIdAsync(id, cancellationToken);
+        if (itinerary == null)
+            return Result<IReadOnlyList<ParticipationHistoryEntryResponse>>.Failure("Itinerary not found.");
+
+        if (!IsAuthorizedEditor(itinerary, authenticatedEditorId))
+            return Result<IReadOnlyList<ParticipationHistoryEntryResponse>>.Failure(
+                "You are not authorized to access participation history for this itinerary.");
+
+        var history = itinerary.GetParticipationHistory()
+            .Select(ParticipationHistoryEntryResponse.FromEntity)
+            .ToList();
+
+        return Result<IReadOnlyList<ParticipationHistoryEntryResponse>>.Success(history);
+    }
+
+    public async Task<Result<IReadOnlyList<ItineraryResponse>>> GetOpenItinerariesForOperatorsAsync(
+        string authenticatedOperatorId,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(authenticatedOperatorId))
+            return Result<IReadOnlyList<ItineraryResponse>>.Failure(
+                "Authentication as an economic operator is required.");
+
+        var itineraries = await _repository.GetOpenForParticipationAsync(cancellationToken);
+        var mapped = itineraries.Select(ItineraryResponse.FromEntity).ToList();
+
+        return Result<IReadOnlyList<ItineraryResponse>>.Success(mapped);
+    }
+
+    public async Task<Result<ExperienceProposalResponse>> SubmitProposalAsync(
+        Guid itineraryId,
+        Guid segmentId,
+        SubmitExperienceProposalRequest request,
+        string authenticatedOperatorId,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(authenticatedOperatorId))
+            return Result<ExperienceProposalResponse>.Failure(
+                "Authentication as an economic operator is required to submit proposals.");
+
+        var itinerary = await _repository.GetByIdAsync(itineraryId, cancellationToken);
+        if (itinerary == null)
+            return Result<ExperienceProposalResponse>.Failure("Itinerary not found.");
+
+        var eligibility = itinerary.ValidateProposalSubmission(segmentId);
+        if (eligibility.IsFailure)
+            return Result<ExperienceProposalResponse>.Failure(eligibility.Errors);
+
+        if (request == null)
+            return Result<ExperienceProposalResponse>.Failure("Proposal payload is required.");
+
+        if (string.IsNullOrWhiteSpace(request.PricingType) ||
+            int.TryParse(request.PricingType.Trim(), out _) ||
+            !Enum.TryParse<ExperiencePricingType>(request.PricingType.Trim(), ignoreCase: true, out var pricingType) ||
+            !Enum.IsDefined(typeof(ExperiencePricingType), pricingType))
+        {
+            return Result<ExperienceProposalResponse>.Failure(
+                "PricingType must be either 'Free' or 'Paid'.");
+        }
+
+        var submitResult = itinerary.SubmitProposal(
+            segmentId,
+            authenticatedOperatorId,
+            request.Title,
+            request.Description,
+            request.Latitude ?? double.NaN,
+            request.Longitude ?? double.NaN,
+            pricingType,
+            request.Price,
+            request.DurationMinutes);
+
+        if (submitResult.IsFailure)
+            return Result<ExperienceProposalResponse>.Failure(submitResult.Errors);
+
+        await _repository.SaveChangesAsync(cancellationToken);
+
+        return Result<ExperienceProposalResponse>.Success(
+            ExperienceProposalResponse.FromEntity(submitResult.Value!));
+    }
+
     private static bool IsAuthorizedEditor(
         Itinerary itinerary,
         string authenticatedEditorId)
@@ -306,13 +523,10 @@ public class ItineraryService : IItineraryService
         return !string.IsNullOrWhiteSpace(authenticatedEditorId)
             && string.Equals(
                 itinerary.ResponsibleEditorId,
-                authenticatedEditorId,
+                authenticatedEditorId.Trim(),
                 StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// Maps an ItineraryStop domain entity to its response DTO.
-    /// </summary>
     private static ItineraryStopResponse MapStopToResponse(
         ItineraryStop stop)
     {
@@ -326,5 +540,41 @@ public class ItineraryService : IItineraryService
             Longitude = stop.Longitude,
             Position = stop.Position
         };
+    }
+
+    private static IReadOnlyList<ItinerarySegmentDetailResponse> MapDetailedSegments(
+        Itinerary itinerary)
+    {
+        var stopsById = itinerary.Stops.ToDictionary(s => s.Id, s => s.Name);
+
+        return itinerary.GetOrderedSegments()
+            .Select(segment => new ItinerarySegmentDetailResponse(
+                segment.Id,
+                segment.ItineraryId,
+                segment.Position,
+                segment.FromStopId,
+                stopsById.TryGetValue(segment.FromStopId, out var fromName) ? fromName : string.Empty,
+                segment.ToStopId,
+                stopsById.TryGetValue(segment.ToStopId, out var toName) ? toName : string.Empty))
+            .ToList();
+    }
+
+    private static ItineraryParticipationResponse MapParticipationToResponse(
+        Itinerary itinerary,
+        bool includeHistory)
+    {
+        var history = includeHistory
+            ? itinerary.GetParticipationHistory()
+                .Select(ParticipationHistoryEntryResponse.FromEntity)
+                .ToList()
+            : new List<ParticipationHistoryEntryResponse>();
+
+        return new ItineraryParticipationResponse(
+            itinerary.Id,
+            itinerary.Status.ToString(),
+            itinerary.ParticipationStatus.ToString(),
+            itinerary.ParticipationState.CanAcceptProposals,
+            MapDetailedSegments(itinerary),
+            history);
     }
 }

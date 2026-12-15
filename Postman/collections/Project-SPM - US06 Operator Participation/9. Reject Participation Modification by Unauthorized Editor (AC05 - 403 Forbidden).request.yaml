@@ -1,0 +1,18 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/{{itineraryId}}/participation/open"
+method: POST
+headers:
+  X-Editor-Id: "{{unauthorizedEditorId}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status code is 403 Forbidden (AC05: Unauthorized editor rejected)", function () {
+          pm.response.to.have.status(403);
+      });
+      var jsonData = pm.response.json();
+      pm.test("Returns authorization error", function () {
+          pm.expect(jsonData.error).to.eql("You are not authorized to modify participation for this itinerary.");
+      });
+    language: text/javascript
+order: 9000
+

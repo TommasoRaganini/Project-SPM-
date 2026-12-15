@@ -22,6 +22,77 @@ namespace Infrastructure.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Domain.Entities.ExperienceProposal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("CopiedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<int?>("DurationMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("ItineraryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<double>("Latitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("Longitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("OperatorId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<decimal>("Price")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<string>("PricingType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<Guid>("SegmentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("SourceProposalId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OperatorId");
+
+                    b.HasIndex("SegmentId");
+
+                    b.HasIndex("SourceProposalId");
+
+                    b.HasIndex("ItineraryId", "SegmentId");
+
+                    b.ToTable("experience_proposals", (string)null);
+                });
+
             modelBuilder.Entity("Domain.Entities.Itinerary", b =>
                 {
                     b.Property<Guid>("Id")
@@ -73,6 +144,67 @@ namespace Infrastructure.Migrations
                     b.ToTable("itineraries", (string)null);
                 });
 
+            modelBuilder.Entity("Domain.Entities.ItineraryParticipationHistoryEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("ChangedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("EditorId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("ItineraryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("NewStatus")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("PreviousStatus")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ItineraryId", "ChangedAtUtc");
+
+                    b.ToTable("itinerary_participation_history", (string)null);
+                });
+
+            modelBuilder.Entity("Domain.Entities.ItinerarySegment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("FromStopId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ItineraryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("ToStopId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FromStopId");
+
+                    b.HasIndex("ToStopId");
+
+                    b.HasIndex("ItineraryId", "Position");
+
+                    b.ToTable("itinerary_segments", (string)null);
+                });
+
             modelBuilder.Entity("Domain.Entities.ItineraryStop", b =>
                 {
                     b.Property<Guid>("Id")
@@ -107,6 +239,56 @@ namespace Infrastructure.Migrations
                     b.ToTable("itinerary_stops", (string)null);
                 });
 
+            modelBuilder.Entity("Domain.Entities.ExperienceProposal", b =>
+                {
+                    b.HasOne("Domain.Entities.Itinerary", null)
+                        .WithMany("Proposals")
+                        .HasForeignKey("ItineraryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Domain.Entities.ItinerarySegment", null)
+                        .WithMany()
+                        .HasForeignKey("SegmentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Domain.Entities.ExperienceProposal", null)
+                        .WithMany()
+                        .HasForeignKey("SourceProposalId")
+                        .OnDelete(DeleteBehavior.SetNull);
+                });
+
+            modelBuilder.Entity("Domain.Entities.ItineraryParticipationHistoryEntry", b =>
+                {
+                    b.HasOne("Domain.Entities.Itinerary", null)
+                        .WithMany("ParticipationHistory")
+                        .HasForeignKey("ItineraryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Domain.Entities.ItinerarySegment", b =>
+                {
+                    b.HasOne("Domain.Entities.ItineraryStop", null)
+                        .WithMany()
+                        .HasForeignKey("FromStopId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Domain.Entities.Itinerary", null)
+                        .WithMany("Segments")
+                        .HasForeignKey("ItineraryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Domain.Entities.ItineraryStop", null)
+                        .WithMany()
+                        .HasForeignKey("ToStopId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Domain.Entities.ItineraryStop", b =>
                 {
                     b.HasOne("Domain.Entities.Itinerary", null)
@@ -118,6 +300,12 @@ namespace Infrastructure.Migrations
 
             modelBuilder.Entity("Domain.Entities.Itinerary", b =>
                 {
+                    b.Navigation("ParticipationHistory");
+
+                    b.Navigation("Proposals");
+
+                    b.Navigation("Segments");
+
                     b.Navigation("Stops");
                 });
 #pragma warning restore 612, 618

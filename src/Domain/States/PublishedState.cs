@@ -7,6 +7,8 @@ public class PublishedState : IItineraryState
     public bool IsVisibleInPublicCatalog => true;
     
     public bool CanEditStops => false;
+
+    public bool CanManageParticipation => true;
     
     public bool CanPublish(int validStopsCount) => false;
 }

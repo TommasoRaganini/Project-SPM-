@@ -1,0 +1,11 @@
+$kind: collection
+description: ""
+variables:
+  baseUrl: http://localhost:5207
+  editorId: editor-us06
+  unauthorizedEditorId: editor-intruder
+  operatorId: operator-winery-01
+  itineraryId: ""
+  segment1Id: ""
+  segment2Id: ""
+

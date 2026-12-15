@@ -1,4 +1,3 @@
-
 using Application.Interfaces;
 using Domain.Entities;
 using Domain.States;
@@ -30,6 +29,10 @@ public class ItineraryRepository : IItineraryRepository
     {
         var itinerary = await _context.Itineraries
             .Include(i => i.Stops)
+            .Include(i => i.Segments)
+            .Include(i => i.ParticipationHistory)
+            .Include(i => i.Proposals)
+            .AsSplitQuery()
             .FirstOrDefaultAsync(
                 i => i.Id == id,
                 cancellationToken);
@@ -45,6 +48,22 @@ public class ItineraryRepository : IItineraryRepository
         var items = await _context.Itineraries
             .AsNoTracking()
             .Where(i => i.Status == ItineraryStatus.Published)
+            .ToListAsync(cancellationToken);
+
+        items.ForEach(i => i.RestoreState());
+
+        return items;
+    }
+
+    public async Task<IReadOnlyList<Itinerary>> GetOpenForParticipationAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var items = await _context.Itineraries
+            .AsNoTracking()
+            .Include(i => i.Stops)
+            .Include(i => i.Segments)
+            .AsSplitQuery()
+            .Where(i => i.Status == ItineraryStatus.Published && i.ParticipationStatus == ParticipationStatus.Open)
             .ToListAsync(cancellationToken);
 
         items.ForEach(i => i.RestoreState());

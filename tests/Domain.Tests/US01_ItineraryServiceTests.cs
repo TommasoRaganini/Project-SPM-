@@ -35,6 +35,15 @@ public class US01_ItineraryServiceTests
             return Task.FromResult<IReadOnlyList<Itinerary>>(list);
         }
 
+        public Task<IReadOnlyList<Itinerary>> GetOpenForParticipationAsync(CancellationToken cancellationToken = default)
+        {
+            var list = Items
+                .Where(i => i.Status == ItineraryStatus.Published && i.ParticipationStatus == ParticipationStatus.Open)
+                .ToList();
+            list.ForEach(i => i.RestoreState());
+            return Task.FromResult<IReadOnlyList<Itinerary>>(list);
+        }
+
         public Task SaveChangesAsync(CancellationToken cancellationToken = default)
         {
             return Task.CompletedTask;

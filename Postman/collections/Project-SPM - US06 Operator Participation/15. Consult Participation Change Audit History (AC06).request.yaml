@@ -1,0 +1,26 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/{{itineraryId}}/participation/history"
+method: GET
+headers:
+  X-Editor-Id: "{{editorId}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status code is 200 OK (AC06)", function () {
+          pm.response.to.have.status(200);
+      });
+      var history = pm.response.json();
+      pm.test("Records editor, date and time for both Open and Close transitions (AC06)", function () {
+          pm.expect(history).to.be.an("array").with.lengthOf(2);
+          pm.expect(history[0].editorId).to.eql(pm.collectionVariables.get("editorId"));
+          pm.expect(history[0].previousStatus).to.eql("Closed");
+          pm.expect(history[0].newStatus).to.eql("Open");
+          pm.expect(isNaN(Date.parse(history[0].changedAtUtc))).to.be.false;
+          pm.expect(history[1].editorId).to.eql(pm.collectionVariables.get("editorId"));
+          pm.expect(history[1].previousStatus).to.eql("Open");
+          pm.expect(history[1].newStatus).to.eql("Closed");
+          pm.expect(Date.parse(history[1].changedAtUtc)).to.be.at.least(Date.parse(history[0].changedAtUtc));
+      });
+    language: text/javascript
+order: 15000
+

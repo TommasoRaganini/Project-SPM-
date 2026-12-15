@@ -1,0 +1,30 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries"
+method: POST
+headers:
+  X-Editor-Id: "{{editorId}}"
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "title": "Val d'Orcia Wine & Abbeys",
+      "theme": "Food & Heritage",
+      "description": "Scenic route across Renaissance towns, vineyards and Romanesque abbeys.",
+      "geographicalArea": "Val d'Orcia, Tuscany"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status code is 201 Created", function () {
+          pm.response.to.have.status(201);
+      });
+      var jsonData = pm.response.json();
+      pm.test("Draft created with Closed participation", function () {
+          pm.expect(jsonData.status).to.eql("Draft");
+          pm.expect(jsonData.participationStatus).to.eql("Closed");
+      });
+      pm.collectionVariables.set("itineraryId", jsonData.id);
+    language: text/javascript
+order: 1000
+

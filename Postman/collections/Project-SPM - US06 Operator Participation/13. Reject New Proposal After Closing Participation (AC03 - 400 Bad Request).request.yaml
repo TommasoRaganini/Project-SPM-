@@ -1,0 +1,29 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/{{itineraryId}}/segments/{{segment2Id}}/proposals"
+method: POST
+headers:
+  X-Operator-Id: "{{operatorId}}"
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "title": "Abbey Olive Grove Walk",
+      "description": "Guided walk and olive oil tasting",
+      "latitude": 43.0200,
+      "longitude": 11.5500,
+      "pricingType": "Free"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status code is 400 Bad Request (AC03: Closed participation rejects proposals)", function () {
+          pm.response.to.have.status(400);
+      });
+      var jsonData = pm.response.json();
+      pm.test("Returns explanatory rejection message", function () {
+          pm.expect(jsonData.errors).to.include("Participation for this itinerary is closed. New experience proposals cannot be submitted.");
+      });
+    language: text/javascript
+order: 13000
+

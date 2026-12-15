@@ -1,0 +1,31 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/{{itineraryId}}/segments/{{segment1Id}}/proposals"
+method: POST
+headers:
+  X-Operator-Id: "{{operatorId}}"
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "title": "Orcia Winery Cellar Tasting",
+      "description": "Guided tasting of local wines and pecorino cheese",
+      "latitude": 43.0650,
+      "longitude": 11.6400,
+      "pricingType": "Paid",
+      "price": 35.00,
+      "durationMinutes": 90
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status code is 400 Bad Request (AC03: Closed participation rejects proposals)", function () {
+          pm.response.to.have.status(400);
+      });
+      var jsonData = pm.response.json();
+      pm.test("Returns explanatory rejection message", function () {
+          pm.expect(jsonData.errors).to.include("Participation for this itinerary is closed. New experience proposals cannot be submitted.");
+      });
+    language: text/javascript
+order: 8000
+

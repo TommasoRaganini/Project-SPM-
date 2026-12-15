@@ -1,0 +1,35 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/{{itineraryId}}/segments/{{segment1Id}}/proposals"
+method: POST
+headers:
+  X-Operator-Id: "{{operatorId}}"
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "title": "Orcia Winery Cellar Tasting",
+      "description": "Guided tasting of local wines and pecorino cheese",
+      "latitude": 43.0650,
+      "longitude": 11.6400,
+      "pricingType": "Paid",
+      "price": 35.00,
+      "durationMinutes": 90
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status code is 201 Created (AC02)", function () {
+          pm.response.to.have.status(201);
+      });
+      var jsonData = pm.response.json();
+      pm.test("Proposal is saved in PendingApproval status linked to segment and operator", function () {
+          pm.expect(jsonData.itineraryId).to.eql(pm.collectionVariables.get("itineraryId"));
+          pm.expect(jsonData.segmentId).to.eql(pm.collectionVariables.get("segment1Id"));
+          pm.expect(jsonData.operatorId).to.eql(pm.collectionVariables.get("operatorId"));
+          pm.expect(jsonData.status).to.eql("PendingApproval");
+          pm.expect(jsonData.price).to.eql(35);
+      });
+    language: text/javascript
+order: 11000
+

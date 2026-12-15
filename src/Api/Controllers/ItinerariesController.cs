@@ -315,4 +315,259 @@ public class ItinerariesController : ControllerBase
 
         return Ok(result.Value);
     }
+
+    /// <summary>
+    /// Retrieves detailed consecutive segments including segment identifiers and stop names.
+    /// </summary>
+    [HttpGet("{id:guid}/segments/details")]
+    [ProducesResponseType(typeof(IReadOnlyList<ItinerarySegmentDetailResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetDetailedSegments(
+        [FromRoute] Guid id,
+        [FromHeader(Name = "X-Editor-Id")] string? editorId,
+        CancellationToken cancellationToken)
+    {
+        var result = await _itineraryService.GetDetailedSegmentsAsync(id, editorId, cancellationToken);
+        if (result.IsFailure)
+        {
+            var error = result.Errors.FirstOrDefault();
+
+            if (error == "Itinerary not found.")
+                return NotFound(new { error });
+
+            return StatusCode(StatusCodes.Status403Forbidden, new { error });
+        }
+
+        return Ok(result.Value);
+    }
+
+    /// <summary>
+    /// Opens a published itinerary to participation by economic operators (US06).
+    /// </summary>
+    [HttpPost("{id:guid}/participation/open")]
+    [ProducesResponseType(typeof(ItineraryParticipationResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> OpenParticipation(
+        [FromRoute] Guid id,
+        [FromHeader(Name = "X-Editor-Id")] string? editorId,
+        CancellationToken cancellationToken)
+    {
+        var result = await _itineraryService.OpenParticipationAsync(
+            id,
+            editorId ?? string.Empty,
+            cancellationToken);
+
+        if (result.IsFailure)
+        {
+            var error = result.Errors.FirstOrDefault();
+
+            if (error == "Itinerary not found.")
+                return NotFound(new { error });
+
+            if (error == "You are not authorized to modify participation for this itinerary.")
+                return StatusCode(StatusCodes.Status403Forbidden, new { error });
+
+            return BadRequest(new { errors = result.Errors });
+        }
+
+        return Ok(result.Value);
+    }
+
+    /// <summary>
+    /// Closes a published itinerary to new operator experience proposals (US06).
+    /// </summary>
+    [HttpPost("{id:guid}/participation/close")]
+    [ProducesResponseType(typeof(ItineraryParticipationResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> CloseParticipation(
+        [FromRoute] Guid id,
+        [FromHeader(Name = "X-Editor-Id")] string? editorId,
+        CancellationToken cancellationToken)
+    {
+        var result = await _itineraryService.CloseParticipationAsync(
+            id,
+            editorId ?? string.Empty,
+            cancellationToken);
+
+        if (result.IsFailure)
+        {
+            var error = result.Errors.FirstOrDefault();
+
+            if (error == "Itinerary not found.")
+                return NotFound(new { error });
+
+            if (error == "You are not authorized to modify participation for this itinerary.")
+                return StatusCode(StatusCodes.Status403Forbidden, new { error });
+
+            return BadRequest(new { errors = result.Errors });
+        }
+
+        return Ok(result.Value);
+    }
+
+    /// <summary>
+    /// Updates the participation status (Open or Closed) of a published itinerary (US06).
+    /// </summary>
+    [HttpPut("{id:guid}/participation")]
+    [ProducesResponseType(typeof(ItineraryParticipationResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> UpdateParticipation(
+        [FromRoute] Guid id,
+        [FromBody] UpdateParticipationStatusRequest? request,
+        [FromHeader(Name = "X-Editor-Id")] string? editorId,
+        CancellationToken cancellationToken)
+    {
+        var result = await _itineraryService.UpdateParticipationStatusAsync(
+            id,
+            request ?? new UpdateParticipationStatusRequest(null),
+            editorId ?? string.Empty,
+            cancellationToken);
+
+        if (result.IsFailure)
+        {
+            var error = result.Errors.FirstOrDefault();
+
+            if (error == "Itinerary not found.")
+                return NotFound(new { error });
+
+            if (error == "You are not authorized to modify participation for this itinerary.")
+                return StatusCode(StatusCodes.Status403Forbidden, new { error });
+
+            return BadRequest(new { errors = result.Errors });
+        }
+
+        return Ok(result.Value);
+    }
+
+    /// <summary>
+    /// Retrieves participation status, segments available for proposals, and (for the authorized editor) history.
+    /// </summary>
+    [HttpGet("{id:guid}/participation")]
+    [ProducesResponseType(typeof(ItineraryParticipationResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetParticipation(
+        [FromRoute] Guid id,
+        [FromHeader(Name = "X-Editor-Id")] string? editorId,
+        CancellationToken cancellationToken)
+    {
+        var result = await _itineraryService.GetParticipationAsync(
+            id,
+            editorId,
+            cancellationToken);
+
+        if (result.IsFailure)
+        {
+            var error = result.Errors.FirstOrDefault();
+
+            if (error == "Itinerary not found.")
+                return NotFound(new { error });
+
+            return StatusCode(StatusCodes.Status403Forbidden, new { error });
+        }
+
+        return Ok(result.Value);
+    }
+
+    /// <summary>
+    /// Retrieves the audit history of participation status changes for the authorized editor (US06 AC06).
+    /// </summary>
+    [HttpGet("{id:guid}/participation/history")]
+    [ProducesResponseType(typeof(IReadOnlyList<ParticipationHistoryEntryResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetParticipationHistory(
+        [FromRoute] Guid id,
+        [FromHeader(Name = "X-Editor-Id")] string? editorId,
+        CancellationToken cancellationToken)
+    {
+        var result = await _itineraryService.GetParticipationHistoryAsync(
+            id,
+            editorId ?? string.Empty,
+            cancellationToken);
+
+        if (result.IsFailure)
+        {
+            var error = result.Errors.FirstOrDefault();
+
+            if (error == "Itinerary not found.")
+                return NotFound(new { error });
+
+            return StatusCode(StatusCodes.Status403Forbidden, new { error });
+        }
+
+        return Ok(result.Value);
+    }
+
+    /// <summary>
+    /// Retrieves published itineraries currently open for participation by authenticated economic operators.
+    /// </summary>
+    [HttpGet("open-for-participation")]
+    [ProducesResponseType(typeof(IReadOnlyList<ItineraryResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> GetOpenForParticipation(
+        [FromHeader(Name = "X-Operator-Id")] string? operatorId,
+        CancellationToken cancellationToken)
+    {
+        var result = await _itineraryService.GetOpenItinerariesForOperatorsAsync(
+            operatorId ?? string.Empty,
+            cancellationToken);
+
+        if (result.IsFailure)
+        {
+            return StatusCode(
+                StatusCodes.Status403Forbidden,
+                new { error = result.Errors.FirstOrDefault() });
+        }
+
+        return Ok(result.Value);
+    }
+
+    /// <summary>
+    /// Submits a new experience proposal associated with an existing segment of an itinerary open to participation (US06 AC02, AC03).
+    /// </summary>
+    [HttpPost("{id:guid}/segments/{segmentId:guid}/proposals")]
+    [ProducesResponseType(typeof(ExperienceProposalResponse), StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> SubmitProposal(
+        [FromRoute] Guid id,
+        [FromRoute] Guid segmentId,
+        [FromBody] SubmitExperienceProposalRequest? request,
+        [FromHeader(Name = "X-Operator-Id")] string? operatorId,
+        CancellationToken cancellationToken)
+    {
+        var result = await _itineraryService.SubmitProposalAsync(
+            id,
+            segmentId,
+            request!,
+            operatorId ?? string.Empty,
+            cancellationToken);
+
+        if (result.IsFailure)
+        {
+            var error = result.Errors.FirstOrDefault();
+
+            if (error == "Itinerary not found.")
+                return NotFound(new { error });
+
+            if (error == "Authentication as an economic operator is required to submit proposals.")
+                return StatusCode(StatusCodes.Status403Forbidden, new { error });
+
+            return BadRequest(new { errors = result.Errors });
+        }
+
+        return CreatedAtAction(
+            nameof(GetParticipation),
+            new { id },
+            result.Value);
+    }
 }
