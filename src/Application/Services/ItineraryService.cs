@@ -391,16 +391,15 @@ public class ItineraryService : IItineraryService
             return Result<ItineraryParticipationResponse>.Failure(
                 "Participation can only be managed for published itineraries.");
 
-        if (string.IsNullOrWhiteSpace(request?.Status) ||
-            int.TryParse(request.Status.Trim(), out _) ||
-            !Enum.TryParse<ParticipationStatus>(request.Status.Trim(), ignoreCase: true, out var targetStatus) ||
-            !Enum.IsDefined(typeof(ParticipationStatus), targetStatus))
+        var status = request?.Status?.Trim();
+        var open = string.Equals(status, nameof(ParticipationStatus.Open), StringComparison.OrdinalIgnoreCase);
+        if (!open && !string.Equals(status, nameof(ParticipationStatus.Closed), StringComparison.OrdinalIgnoreCase))
         {
             return Result<ItineraryParticipationResponse>.Failure(
                 "Participation status must be either 'Open' or 'Closed'.");
         }
 
-        var transitionResult = targetStatus == ParticipationStatus.Open
+        var transitionResult = open
             ? itinerary.OpenParticipation(authenticatedEditorId)
             : itinerary.CloseParticipation(authenticatedEditorId);
 

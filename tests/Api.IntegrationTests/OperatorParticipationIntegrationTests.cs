@@ -210,6 +210,13 @@ public class OperatorParticipationIntegrationTests
         closedState.CanAcceptProposals.Should().BeFalse();
         closedState.ItineraryStatus.Should().Be("Published");
 
+        // A combined status must leave participation closed and history unchanged.
+        using var invalidStatus = new HttpRequestMessage(HttpMethod.Put, $"/api/itineraries/{itineraryId}/participation");
+        invalidStatus.Headers.Add("X-Editor-Id", editorId);
+        invalidStatus.Content = JsonContent.Create(new UpdateParticipationStatusRequest("Closed, Open"));
+        var invalidResponse = await _client.SendAsync(invalidStatus);
+        invalidResponse.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
         var publicDetailResponse = await _client.GetAsync($"/api/itineraries/public-catalog/{itineraryId}");
         publicDetailResponse.StatusCode.Should().Be(HttpStatusCode.OK);
 
