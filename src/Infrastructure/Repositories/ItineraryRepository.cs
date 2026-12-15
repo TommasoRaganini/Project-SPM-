@@ -32,6 +32,7 @@ public class ItineraryRepository : IItineraryRepository
             .Include(i => i.Segments)
             .Include(i => i.ParticipationHistory)
             .Include(i => i.Proposals)
+                .ThenInclude(proposal => proposal.TimeSlots)
             .AsSplitQuery()
             .FirstOrDefaultAsync(
                 i => i.Id == id,
@@ -69,6 +70,30 @@ public class ItineraryRepository : IItineraryRepository
         items.ForEach(i => i.RestoreState());
 
         return items;
+    }
+
+    /// <summary>
+    /// US07 AC08: Keep participation open until the proposal and its time slots are committed.
+    /// </summary>
+    public async Task<bool> TrySaveProposalAsync(Guid itineraryId, CancellationToken cancellationToken = default)
+    {
+        await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+        // A shared row lock allows other submissions while serializing closure with this insert.
+        var openItineraries = await _context.Database.SqlQuery<Guid>($"""
+            SELECT "Id" FROM itineraries
+            WHERE "Id" = {itineraryId} AND "ParticipationStatus" = 'Open' AND "Status" = 'Published'
+            FOR SHARE
+            """).ToListAsync(cancellationToken);
+
+        if (openItineraries.Count == 0)
+        {
+            _context.ChangeTracker.Clear();
+            return false;
+        }
+
+        await _context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return true;
     }
 
     public async Task SaveChangesAsync(

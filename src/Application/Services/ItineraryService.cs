@@ -486,13 +486,18 @@ public class ItineraryService : IItineraryService
         if (request == null)
             return Result<ExperienceProposalResponse>.Failure("Proposal payload is required.");
 
-        if (string.IsNullOrWhiteSpace(request.PricingType) ||
-            int.TryParse(request.PricingType.Trim(), out _) ||
-            !Enum.TryParse<ExperiencePricingType>(request.PricingType.Trim(), ignoreCase: true, out var pricingType) ||
-            !Enum.IsDefined(typeof(ExperiencePricingType), pricingType))
+        var slots = new List<ExperienceTimeSlot>();
+        if (request.TimeSlots != null)
         {
-            return Result<ExperienceProposalResponse>.Failure(
-                "PricingType must be either 'Free' or 'Paid'.");
+            for (var index = 0; index < request.TimeSlots.Count; index++)
+            {
+                var input = request.TimeSlots[index];
+                var slot = ExperienceTimeSlot.Create(input?.Day, input?.StartTime, input?.EndTime);
+                if (slot.IsFailure)
+                    return Result<ExperienceProposalResponse>.Failure($"TimeSlots[{index}]: {slot.Errors[0]}");
+
+                slots.Add(slot.Value!);
+            }
         }
 
         var submitResult = itinerary.SubmitProposal(
@@ -502,17 +507,56 @@ public class ItineraryService : IItineraryService
             request.Description,
             request.Latitude ?? double.NaN,
             request.Longitude ?? double.NaN,
-            pricingType,
+            ParsePricingType(request.PricingType),
             request.Price,
-            request.DurationMinutes);
+            request.DurationMinutes,
+            timeSlots: slots);
 
         if (submitResult.IsFailure)
             return Result<ExperienceProposalResponse>.Failure(submitResult.Errors);
 
-        await _repository.SaveChangesAsync(cancellationToken);
+        if (!await _repository.TrySaveProposalAsync(itineraryId, cancellationToken))
+            return Result<ExperienceProposalResponse>.Failure(ClosedParticipationState.ClosedProposalRejectionMessage);
 
         return Result<ExperienceProposalResponse>.Success(
             ExperienceProposalResponse.FromEntity(submitResult.Value!));
+    }
+
+    /// <summary>
+    /// US07 AC10: Only the proposal owner can change its price.
+    /// </summary>
+    public async Task<Result<ExperienceProposalResponse>> UpdateProposalPriceAsync(
+        Guid itineraryId,
+        Guid proposalId,
+        UpdateProposalPriceRequest request,
+        string authenticatedOperatorId,
+        CancellationToken cancellationToken = default)
+    {
+        var itinerary = await _repository.GetByIdAsync(itineraryId, cancellationToken);
+        var proposal = itinerary?.Proposals.SingleOrDefault(p => p.Id == proposalId);
+        if (proposal == null)
+            return Result<ExperienceProposalResponse>.Failure("Proposal not found.");
+
+        if (!string.Equals(proposal.OperatorId, authenticatedOperatorId.Trim(), StringComparison.Ordinal))
+            return Result<ExperienceProposalResponse>.Failure("Only the proposal owner can change its price.");
+
+        var result = proposal.UpdatePrice(ParsePricingType(request.PricingType), request.Price);
+        if (result.IsFailure)
+            return Result<ExperienceProposalResponse>.Failure(result.Errors);
+
+        await _repository.SaveChangesAsync(cancellationToken);
+        return Result<ExperienceProposalResponse>.Success(ExperienceProposalResponse.FromEntity(proposal));
+    }
+
+    private static ExperiencePricingType? ParsePricingType(string? value)
+    {
+        var type = value?.Trim();
+        if (string.Equals(type, nameof(ExperiencePricingType.Free), StringComparison.OrdinalIgnoreCase))
+            return ExperiencePricingType.Free;
+        if (string.Equals(type, nameof(ExperiencePricingType.Paid), StringComparison.OrdinalIgnoreCase))
+            return ExperiencePricingType.Paid;
+
+        return null;
     }
 
     private static bool IsAuthorizedEditor(

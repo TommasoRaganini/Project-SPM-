@@ -88,6 +88,14 @@ app.Use(async (context, next) =>
     {
         await next();
     }
+    catch (DbUpdateConcurrencyException ex) when (ex.Entries.Any(entry => entry.Entity is Domain.Entities.ExperienceProposal))
+    {
+        context.Response.StatusCode = StatusCodes.Status409Conflict;
+        await context.Response.WriteAsJsonAsync(new
+        {
+            error = "Proposal changed during this request. Reload the proposal and try again."
+        });
+    }
     catch (DbUpdateConcurrencyException ex) when (ex.Entries.Any(entry =>
         entry.Entity is Domain.Entities.Itinerary && entry.Property("ParticipationStatus").IsModified))
     {

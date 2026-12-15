@@ -290,12 +290,13 @@ public class Itinerary
         string? description,
         double latitude,
         double longitude,
-        ExperiencePricingType pricingType = ExperiencePricingType.Free,
+        ExperiencePricingType? pricingType = ExperiencePricingType.Free,
         decimal? price = null,
         int? durationMinutes = null,
         Guid? sourceProposalId = null,
         DateTime? copiedAtUtc = null,
-        DateTime? createdAtUtc = null)
+        DateTime? createdAtUtc = null,
+        IReadOnlyList<ExperienceTimeSlot>? timeSlots = null)
     {
         var targetCheck = ValidateProposalSubmission(segmentId);
         if (targetCheck.IsFailure)
@@ -316,7 +317,8 @@ public class Itinerary
             durationMinutes,
             sourceProposalId,
             copiedAtUtc,
-            createdAtUtc);
+            createdAtUtc,
+            timeSlots);
 
         if (proposalResult.IsFailure)
         {

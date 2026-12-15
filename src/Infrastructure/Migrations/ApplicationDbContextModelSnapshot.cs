@@ -56,10 +56,12 @@ namespace Infrastructure.Migrations
                         .HasColumnType("character varying(100)");
 
                     b.Property<decimal>("Price")
+                        .IsConcurrencyToken()
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
 
                     b.Property<string>("PricingType")
+                        .IsConcurrencyToken()
                         .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
@@ -71,6 +73,7 @@ namespace Infrastructure.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<string>("Status")
+                        .IsConcurrencyToken()
                         .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
@@ -91,6 +94,32 @@ namespace Infrastructure.Migrations
                     b.HasIndex("ItineraryId", "SegmentId");
 
                     b.ToTable("experience_proposals", (string)null);
+                });
+
+            modelBuilder.Entity("Domain.Entities.ExperienceTimeSlot", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Day")
+                        .IsRequired()
+                        .HasMaxLength(9)
+                        .HasColumnType("character varying(9)");
+
+                    b.Property<TimeOnly>("EndTime")
+                        .HasColumnType("time without time zone");
+
+                    b.Property<Guid>("ProposalId")
+                        .HasColumnType("uuid");
+
+                    b.Property<TimeOnly>("StartTime")
+                        .HasColumnType("time without time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProposalId");
+
+                    b.ToTable("experience_time_slots", (string)null);
                 });
 
             modelBuilder.Entity("Domain.Entities.Itinerary", b =>
@@ -260,6 +289,15 @@ namespace Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
                 });
 
+            modelBuilder.Entity("Domain.Entities.ExperienceTimeSlot", b =>
+                {
+                    b.HasOne("Domain.Entities.ExperienceProposal", null)
+                        .WithMany("TimeSlots")
+                        .HasForeignKey("ProposalId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Domain.Entities.ItineraryParticipationHistoryEntry", b =>
                 {
                     b.HasOne("Domain.Entities.Itinerary", null)
@@ -297,6 +335,11 @@ namespace Infrastructure.Migrations
                         .HasForeignKey("ItineraryId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Domain.Entities.ExperienceProposal", b =>
+                {
+                    b.Navigation("TimeSlots");
                 });
 
             modelBuilder.Entity("Domain.Entities.Itinerary", b =>

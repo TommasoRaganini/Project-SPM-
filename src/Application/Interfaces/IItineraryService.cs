@@ -155,4 +155,14 @@ public interface IItineraryService
         SubmitExperienceProposalRequest request,
         string authenticatedOperatorId,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// US07 AC10: Only the proposal owner can change its price.
+    /// </summary>
+    Task<Result<ExperienceProposalResponse>> UpdateProposalPriceAsync(
+        Guid itineraryId,
+        Guid proposalId,
+        UpdateProposalPriceRequest request,
+        string authenticatedOperatorId,
+        CancellationToken cancellationToken = default);
 }

@@ -1,9 +1,5 @@
-using Application.DTOs.Responses;
 using Application.DTOs.Requests;
-using Application.Interfaces;
 using Application.Services;
-using Domain.Entities;
-using Domain.States;
 using FluentAssertions;
 using Xunit;
 
@@ -11,45 +7,6 @@ namespace Domain.Tests;
 
 public class US01_ItineraryServiceTests
 {
-    private class InMemoryItineraryRepository : IItineraryRepository
-    {
-        public readonly List<Itinerary> Items = new();
-
-        public Task AddAsync(Itinerary itinerary, CancellationToken cancellationToken = default)
-        {
-            Items.Add(itinerary);
-            return Task.CompletedTask;
-        }
-
-        public Task<Itinerary?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
-        {
-            var found = Items.FirstOrDefault(i => i.Id == id);
-            found?.RestoreState();
-            return Task.FromResult(found);
-        }
-
-        public Task<IReadOnlyList<Itinerary>> GetPublicCatalogAsync(CancellationToken cancellationToken = default)
-        {
-            var list = Items.Where(i => i.Status == ItineraryStatus.Published).ToList();
-            list.ForEach(i => i.RestoreState());
-            return Task.FromResult<IReadOnlyList<Itinerary>>(list);
-        }
-
-        public Task<IReadOnlyList<Itinerary>> GetOpenForParticipationAsync(CancellationToken cancellationToken = default)
-        {
-            var list = Items
-                .Where(i => i.Status == ItineraryStatus.Published && i.ParticipationStatus == ParticipationStatus.Open)
-                .ToList();
-            list.ForEach(i => i.RestoreState());
-            return Task.FromResult<IReadOnlyList<Itinerary>>(list);
-        }
-
-        public Task SaveChangesAsync(CancellationToken cancellationToken = default)
-        {
-            return Task.CompletedTask;
-        }
-    }
-
     [Fact]
     public async Task AC01_AC02_AC03_CreateDraftAsync_ShouldSaveDraftAndReturnResponse()
     {
