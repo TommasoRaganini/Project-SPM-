@@ -28,6 +28,9 @@ public class ExperienceProposal
     public ProposalStatus Status { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
 
+    private readonly List<ExperienceTimeSlot> _timeSlots = new();
+    public IReadOnlyCollection<ExperienceTimeSlot> TimeSlots => _timeSlots.AsReadOnly();
+
     private IProposalState _state = null!;
     public IProposalState State => _state ??= CreateState(Status);
 
@@ -44,12 +47,13 @@ public class ExperienceProposal
         string? description,
         double latitude,
         double longitude,
-        ExperiencePricingType pricingType = ExperiencePricingType.Free,
+        ExperiencePricingType? pricingType = ExperiencePricingType.Free,
         decimal? price = null,
         int? durationMinutes = null,
         Guid? sourceProposalId = null,
         DateTime? copiedAtUtc = null,
-        DateTime? createdAtUtc = null)
+        DateTime? createdAtUtc = null,
+        IReadOnlyList<ExperienceTimeSlot>? timeSlots = null)
     {
         var errors = new List<string>();
 
@@ -80,16 +84,23 @@ public class ExperienceProposal
         if (double.IsNaN(longitude) || double.IsInfinity(longitude) || longitude < -180 || longitude > 180)
             errors.Add("Longitude must be between -180 and 180.");
 
-        if (!Enum.IsDefined(typeof(ExperiencePricingType), pricingType))
+        var pricing = ValidatePrice(pricingType, price);
+        if (pricing.IsFailure)
+            errors.AddRange(pricing.Errors);
+
+        // AC05: Adjacent intervals are valid, overlapping intervals on the same day are not.
+        if (timeSlots != null)
         {
-            errors.Add("A valid pricing type (Free or Paid) is required.");
-        }
-        else if (pricingType == ExperiencePricingType.Paid)
-        {
-            if (!price.HasValue || price.Value <= 0m)
-                errors.Add("A positive numeric price in euros per person is required for a paid experience.");
-            else if (price.Value > 99_999_999.99m || decimal.Round(price.Value, 2) != price.Value)
-                errors.Add("Price cannot exceed 99999999.99 euros or have more than two decimal places.");
+            ExperienceTimeSlot? previous = null;
+            foreach (var slot in timeSlots.OrderBy(s => s.Day).ThenBy(s => s.StartTime))
+            {
+                if (previous?.Day == slot.Day && previous.EndTime > slot.StartTime)
+                {
+                    errors.Add($"Time slots overlap on {slot.Day}.");
+                    break;
+                }
+                previous = slot;
+            }
         }
 
         if (durationMinutes.HasValue && durationMinutes.Value <= 0)
@@ -97,10 +108,6 @@ public class ExperienceProposal
 
         if (errors.Count > 0)
             return Result<ExperienceProposal>.Failure(errors);
-
-        var normalizedPrice = pricingType == ExperiencePricingType.Free
-            ? 0m
-            : price!.Value;
 
         var proposal = new ExperienceProposal
         {
@@ -112,17 +119,59 @@ public class ExperienceProposal
             Description = description!.Trim(),
             Latitude = latitude,
             Longitude = longitude,
-            PricingType = pricingType,
-            Price = normalizedPrice,
+            PricingType = pricingType!.Value,
+            Price = pricing.Value,
             DurationMinutes = durationMinutes,
             SourceProposalId = sourceProposalId,
             CopiedAtUtc = copiedAtUtc,
             CreatedAtUtc = createdAtUtc ?? DateTime.UtcNow
         };
 
+        if (timeSlots != null)
+            proposal._timeSlots.AddRange(timeSlots);
+
         proposal.TransitionTo(new PendingApprovalProposalState());
 
         return Result<ExperienceProposal>.Success(proposal);
+    }
+
+    /// <summary>
+    /// US07 AC10: An effective price change requires a new approval.
+    /// </summary>
+    public Result<ExperienceProposal> UpdatePrice(ExperiencePricingType? pricingType, decimal? price)
+    {
+        if (!State.CanBeModifiedByOperator)
+            return Result<ExperienceProposal>.Failure("The proposal cannot be modified in its current state.");
+
+        var pricing = ValidatePrice(pricingType, price);
+        if (pricing.IsFailure)
+            return Result<ExperienceProposal>.Failure(pricing.Errors);
+
+        if (PricingType != pricingType || Price != pricing.Value)
+        {
+            PricingType = pricingType!.Value;
+            Price = pricing.Value;
+            TransitionTo(State.OnPriceChanged());
+        }
+
+        return Result<ExperienceProposal>.Success(this);
+    }
+
+    private static Result<decimal> ValidatePrice(ExperiencePricingType? pricingType, decimal? price)
+    {
+        if (pricingType == ExperiencePricingType.Free)
+            return Result<decimal>.Success(0m);
+
+        if (pricingType != ExperiencePricingType.Paid)
+            return Result<decimal>.Failure("PricingType must be either 'Free' or 'Paid'.");
+
+        if (!price.HasValue || price.Value <= 0m)
+            return Result<decimal>.Failure("A positive numeric price in euros per person is required for a paid experience.");
+
+        if (price.Value > 99_999_999.99m || decimal.Round(price.Value, 2) != price.Value)
+            return Result<decimal>.Failure("Price cannot exceed 99999999.99 euros or have more than two decimal places.");
+
+        return Result<decimal>.Success(price.Value);
     }
 
     public void TransitionTo(IProposalState newState)

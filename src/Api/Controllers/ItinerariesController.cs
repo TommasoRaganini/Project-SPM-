@@ -570,4 +570,36 @@ public class ItinerariesController : ControllerBase
             new { id },
             result.Value);
     }
+
+    /// <summary>
+    /// US07: Updates the price of an experience owned by the operator.
+    /// AC10: Changing an approved price returns the proposal to pending approval.
+    /// </summary>
+    [HttpPut("{id:guid}/proposals/{proposalId:guid}/price")]
+    [ProducesResponseType(typeof(ExperienceProposalResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> UpdateProposalPrice(
+        [FromRoute] Guid id,
+        [FromRoute] Guid proposalId,
+        [FromBody] UpdateProposalPriceRequest request,
+        [FromHeader(Name = "X-Operator-Id")] string? operatorId,
+        CancellationToken cancellationToken)
+    {
+        var result = await _itineraryService.UpdateProposalPriceAsync(
+            id, proposalId, request, operatorId ?? string.Empty, cancellationToken);
+
+        if (result.IsSuccess)
+            return Ok(result.Value);
+
+        var error = result.Errors.FirstOrDefault();
+        if (error == "Proposal not found.")
+            return NotFound(new { error });
+        if (error == "Only the proposal owner can change its price.")
+            return StatusCode(StatusCodes.Status403Forbidden, new { error });
+
+        return BadRequest(new { errors = result.Errors });
+    }
 }

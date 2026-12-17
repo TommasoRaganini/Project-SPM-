@@ -30,15 +30,16 @@ ProjectSPM.slnx
 │   └── Api/                    # Presentation layer (ASP.NET Core REST API, Swagger/OpenAPI)
 │       └── Controllers/        # ItinerariesController
 ├── tests/
-│   ├── Domain.Tests/           # Unit and service test suite (137+ automated tests)
-│   └── Api.IntegrationTests/   # ASP.NET Core + PostgreSQL HTTP integration test suite (4 test suites)
+│   ├── Domain.Tests/           # Unit and service test suite (163 automated tests)
+│   └── Api.IntegrationTests/   # ASP.NET Core + PostgreSQL HTTP integration test suite (9 tests)
 └── Postman/
     ├── Itineraries_US01.postman_collection.json # Postman collection for US01
     ├── Itineraries_US02.postman_collection.json # Postman collection for US02
     ├── Itineraries_US03.postman_collection.json # Postman collection for US03
     ├── Itineraries_US04.postman_collection.json # Postman collection for US04
     ├── Itineraries_US05.postman_collection.json # Postman collection for US05
-    └── Itineraries_US06.postman_collection.json # Postman collection for US06
+    ├── Itineraries_US06.postman_collection.json # Postman collection for US06
+    └── Itineraries_US07.postman_collection.json # Postman collection for US07
 ```
 
 ### Key Patterns Applied
@@ -72,7 +73,7 @@ Execute the unit and domain tests:
 ```bash
 dotnet test ProjectSPM.sln
 ```
-*All 141+ tests (137+ unit/domain tests + 4 HTTP integration test suites) will execute and validate the system.*
+*All 172 tests (163 unit/domain tests + 9 HTTP integration tests) will execute and validate the system.*
 
 ### 3. Launch the Backend API
 Start the ASP.NET Core Web API:
@@ -80,7 +81,7 @@ Start the ASP.NET Core Web API:
 dotnet run --project src/Api/Api.csproj --launch-profile "http"
 ```
 The API starts listening on **`http://localhost:5207`**.
-The database schema (`itineraries`, `itinerary_stops`, `itinerary_segments`, `itinerary_participation_history`, and `experience_proposals` tables) is migrated automatically on first run via `Migrate()`.
+The database schema (`itineraries`, `itinerary_stops`, `itinerary_segments`, `itinerary_participation_history`, `experience_proposals`, and `experience_time_slots` tables) is migrated automatically on first run via `Migrate()`.
 
 ---
 
@@ -134,6 +135,10 @@ Collections located in the `Postman/` directory:
   4. **Open Participation & Submit Proposal**: Responsible editor opens participation (AC01, AC04), and authenticated operator submits a proposal linked to a segment (verifies AC02 and `201 Created`).
   5. **Close Participation & Verify Catalog**: Editor closes participation without altering `Published` status (AC04), subsequent proposals are rejected (AC03), and public detail remains accessible.
   6. **Audit History**: Retrieves chronological participation state transitions with editor, date, and time (verifies AC06).
+- **`Itineraries_US07.postman_collection.json`**:
+  1. **Setup**: Creates and publishes an itinerary, then opens participation and reads its segments (AC01, AC08).
+  2. **Submit Experiences**: Tests free and paid proposals, schedules, duration and invalid inputs (AC02–AC07).
+  3. **Check Visibility and Price**: Checks that pending proposals are hidden and only the owner can change the price. The integration test seeds an approved proposal for AC09 and AC10.
 
 ---
 
@@ -206,3 +211,19 @@ Collections located in the `Postman/` directory:
 | **AC04** | The itinerary’s `Published` status does not change following the opening or closing of participation. | `IItineraryState` and `IParticipationState` operate as orthogonal state machines; `Status` remains `Published`. |
 | **AC05** | Changing the participation status is allowed only to an authorized editor. | `IsAuthorizedEditor` / domain owner check enforces `ResponsibleEditorId` match; unauthorized callers receive `403 Forbidden`. |
 | **AC06** | The system retains editor, date and time of every participation status change. | `ItineraryParticipationHistoryEntry` records `EditorId`, `PreviousStatus`, `NewStatus`, and `ChangedAtUtc` in `itinerary_participation_history`, exposed via `GET /api/itineraries/{id}/participation/history`. |
+
+### US07: Propose an Experience on an Itinerary Segment
+> *As an economic operator, I want to propose an experience with its description, location, price, schedule and duration on a specific segment of an open itinerary, so that I can offer my services to tourists along that route.*
+
+| Criterion | Description | Implementation Details |
+|---|---|---|
+| **AC01** | The operator selects an open itinerary and one of its segments. | Use `GET /api/itineraries/open-for-participation` with `X-Operator-Id` and `GET /api/itineraries/{id}/segments/details`. |
+| **AC02** | A proposal requires a title, description, coordinates, segment and pricing type. | `POST /api/itineraries/{id}/segments/{segmentId}/proposals` validates the segment and requires explicit `Free` or `Paid` pricing. |
+| **AC03** | Free experiences cost zero. Paid experiences require a positive price in euros per person. | `ExperienceProposal` normalizes free prices to zero and validates paid amounts before saving. |
+| **AC04** | Invalid or missing paid prices are rejected. | JSON binding and domain validation return `400 Bad Request` for invalid amounts. |
+| **AC05** | Weekly time slots and duration are optional. | Each slot has a day name and local `startTime` and `endTime`. Starts precede ends. Same-day slots may touch but cannot overlap. Duration is a positive integer in minutes. |
+| **AC06** | Valid proposals await approval and belong to the operator. | The API records `X-Operator-Id` and returns `201 Created` with `PendingApproval`. |
+| **AC07** | Invalid submissions identify the fields to correct and save nothing. | Validation returns errors before the repository saves the proposal and its time slots. |
+| **AC08** | Closed itineraries reject submissions. | The existing participation state validates submissions before creation. |
+| **AC09** | Tourists can view approved experiences before selection. | `GET /api/itineraries/public-catalog/{id}` includes selectable experiences with segment ID, price, time slots and duration. |
+| **AC10** | A price change requires renewed approval. | The owner sends `pricingType` and `price` to `PUT /api/itineraries/{id}/proposals/{proposalId}/price`. An effective change returns an approved proposal to `PendingApproval`. |

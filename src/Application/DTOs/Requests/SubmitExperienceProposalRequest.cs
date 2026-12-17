@@ -5,7 +5,10 @@ public record SubmitExperienceProposalRequest(
     string? Description,
     double? Latitude,
     double? Longitude,
-    string? PricingType = "Free",
+    string? PricingType = null,
     decimal? Price = null,
-    int? DurationMinutes = null
+    int? DurationMinutes = null,
+    IReadOnlyList<ExperienceTimeSlotRequest?>? TimeSlots = null
 );
+
+public record ExperienceTimeSlotRequest(string? Day, TimeOnly? StartTime, TimeOnly? EndTime);

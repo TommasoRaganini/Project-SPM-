@@ -40,11 +40,13 @@ public class ExperienceProposalConfiguration : IEntityTypeConfiguration<Experien
             .IsRequired();
 
         builder.Property(x => x.PricingType)
+            .IsConcurrencyToken()
             .HasConversion<string>()
             .HasMaxLength(50)
             .IsRequired();
 
         builder.Property(x => x.Price)
+            .IsConcurrencyToken()
             .HasPrecision(10, 2)
             .IsRequired();
 
@@ -55,6 +57,7 @@ public class ExperienceProposalConfiguration : IEntityTypeConfiguration<Experien
         builder.Property(x => x.CopiedAtUtc);
 
         builder.Property(x => x.Status)
+            .IsConcurrencyToken()
             .HasConversion<string>()
             .HasMaxLength(50)
             .IsRequired();

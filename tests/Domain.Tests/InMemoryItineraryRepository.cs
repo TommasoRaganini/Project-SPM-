@@ -39,6 +39,15 @@ internal sealed class InMemoryItineraryRepository : IItineraryRepository
         return Task.FromResult<IReadOnlyList<Itinerary>>(list);
     }
 
+    public async Task<bool> TrySaveProposalAsync(Guid itineraryId, CancellationToken cancellationToken = default)
+    {
+        if (!Items.Any(i => i.Id == itineraryId && i.ParticipationState.CanAcceptProposals))
+            return false;
+
+        await SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
     public Task SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         SaveCount++;

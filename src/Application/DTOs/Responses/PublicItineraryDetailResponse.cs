@@ -11,7 +11,8 @@ public record PublicItineraryDetailResponse(
     string Theme,
     string Description,
     string GeographicalArea,
-    IReadOnlyList<ItineraryStopResponse> Stops
+    IReadOnlyList<ItineraryStopResponse> Stops,
+    IReadOnlyList<PublicExperienceResponse> Experiences
 )
 {
     public static PublicItineraryDetailResponse FromEntity(Itinerary itinerary) => new(
@@ -29,7 +30,11 @@ public record PublicItineraryDetailResponse(
             Latitude = stop.Latitude,
             Longitude = stop.Longitude,
             Position = stop.Position
-        }).ToList()
+        }).ToList(),
+        itinerary.Proposals
+            .Where(proposal => proposal.State.IsSelectableByTourist)
+            .Select(PublicExperienceResponse.FromEntity)
+            .ToList()
     );
 }
 

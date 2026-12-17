@@ -18,7 +18,8 @@ public record ExperienceProposalResponse(
     bool IsSelectableByTourist,
     Guid? SourceProposalId,
     DateTime? CopiedAtUtc,
-    DateTime CreatedAtUtc
+    DateTime CreatedAtUtc,
+    IReadOnlyList<ExperienceTimeSlotResponse> TimeSlots
 )
 {
     public static ExperienceProposalResponse FromEntity(ExperienceProposal proposal) => new(
@@ -37,7 +38,8 @@ public record ExperienceProposalResponse(
         proposal.State.IsSelectableByTourist,
         proposal.SourceProposalId,
         proposal.CopiedAtUtc,
-        proposal.CreatedAtUtc
+        proposal.CreatedAtUtc,
+        ExperienceTimeSlotResponse.FromProposal(proposal)
     );
 }
 
