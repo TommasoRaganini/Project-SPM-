@@ -1,3 +1,4 @@
+
 using Application.Interfaces;
 using Domain.Entities;
 using Domain.States;
@@ -74,6 +75,8 @@ public class ItineraryRepository : IItineraryRepository
 
     /// <summary>
     /// US07 AC08: Keep participation open until the proposal and its time slots are committed.
+    /// US08 AC03: Save the copied proposal as a new proposal in PendingApproval status,
+    /// associated with the target itinerary and operator, without modifying the original proposal.
     /// </summary>
     public async Task<bool> TrySaveProposalAsync(Guid itineraryId, CancellationToken cancellationToken = default)
     {

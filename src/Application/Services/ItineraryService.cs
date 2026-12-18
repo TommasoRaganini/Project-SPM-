@@ -1,3 +1,4 @@
+
 using Application.DTOs.Requests;
 using Application.DTOs.Responses;
 using Application.Interfaces;
@@ -231,7 +232,7 @@ public class ItineraryService : IItineraryService
         string authenticatedEditorId,
         CancellationToken cancellationToken = default)
     {
-        var itinerary = await _repository.GetByIdAsync(itineraryId, cancellationToken);
+        var itinerary = await _repository.GetByIdAsync(id: itineraryId, cancellationToken: cancellationToken);
         if (itinerary == null)
             return Result<IReadOnlyList<ItineraryStopResponse>>.Failure("Itinerary not found.");
 
@@ -532,7 +533,7 @@ public class ItineraryService : IItineraryService
         string authenticatedOperatorId,
         CancellationToken cancellationToken = default)
     {
-        var itinerary = await _repository.GetByIdAsync(itineraryId, cancellationToken);
+        var itinerary = await _repository.GetByIdAsync(id: itineraryId, cancellationToken: cancellationToken);
         var proposal = itinerary?.Proposals.SingleOrDefault(p => p.Id == proposalId);
         if (proposal == null)
             return Result<ExperienceProposalResponse>.Failure("Proposal not found.");
@@ -619,5 +620,158 @@ public class ItineraryService : IItineraryService
             itinerary.ParticipationState.CanAcceptProposals,
             MapDetailedSegments(itinerary),
             history);
+    }
+
+    /// <summary>
+    /// US08 AC01-AC02: Copies an operator's own proposal
+    /// to a segment of an itinerary open to participation,
+    /// allowing the operator to modify the copied data.
+    /// US08 AC04: Rejects the copy if the target segment
+    /// is the same as the original proposal's segment.
+    /// US08 AC05: Rejects the copy if the proposal does not
+    /// belong to the authenticated operator, the target segment
+    /// does not exist, or target itinerary participation is closed.
+    /// </summary>
+    public async Task<Result<ExperienceProposalResponse>> CopyProposalAsync(
+        Guid sourceItineraryId,
+        Guid proposalId,
+        Guid targetItineraryId,
+        Guid targetSegmentId,
+        SubmitExperienceProposalRequest request,
+        string authenticatedOperatorId,
+        CancellationToken cancellationToken = default)
+    {
+        // Check authenticated operator.
+        if (string.IsNullOrWhiteSpace(authenticatedOperatorId))
+        {
+            return Result<ExperienceProposalResponse>.Failure(
+                "Authenticated operator is required.");
+        }
+
+        // Check request.
+        if (request == null)
+        {
+            return Result<ExperienceProposalResponse>.Failure(
+                "Proposal payload is required.");
+        }
+
+        // Retrieve the source itinerary and original proposal.
+        var sourceItinerary = await _repository.GetByIdAsync(
+            sourceItineraryId,
+            cancellationToken);
+
+        var originalProposal = sourceItinerary?.Proposals
+            .SingleOrDefault(p => p.Id == proposalId);
+
+        if (originalProposal == null)
+        {
+            return Result<ExperienceProposalResponse>.Failure(
+                "Source proposal not found.");
+        }
+
+        // Only the owner can copy the proposal.
+        if (!string.Equals(
+            originalProposal.OperatorId,
+            authenticatedOperatorId.Trim(),
+            StringComparison.Ordinal))
+        {
+            return Result<ExperienceProposalResponse>.Failure(
+                "Only the proposal owner can copy it.");
+        }
+
+        // Retrieve the target itinerary.
+        var targetItinerary = await _repository.GetByIdAsync(
+            targetItineraryId,
+            cancellationToken);
+
+        if (targetItinerary == null)
+        {
+            return Result<ExperienceProposalResponse>.Failure(
+                "Target itinerary not found.");
+        }
+
+        // Validate target itinerary and segment.
+        var targetValidation = targetItinerary.ValidateProposalSubmission(
+            targetSegmentId);
+
+        if (targetValidation.IsFailure)
+        {
+            return Result<ExperienceProposalResponse>.Failure(
+                targetValidation.Errors);
+        }
+
+        // US08 AC04: A proposal cannot be copied to its original segment.
+        if (originalProposal.SegmentId == targetSegmentId)
+        {
+            return Result<ExperienceProposalResponse>.Failure(
+                "A proposal cannot be copied to the same segment as the original proposal.");
+        }
+
+        // Create new time slots using the data supplied in the request.
+        // US08 AC06: Each time slot is recreated as a new entity,
+        // so the copied proposal does not share time slot instances with the original.
+        var copiedTimeSlots = new List<ExperienceTimeSlot>();
+
+        if (request.TimeSlots != null)
+        {
+            for (var index = 0; index < request.TimeSlots.Count; index++)
+            {
+                var input = request.TimeSlots[index];
+
+                var slotResult = ExperienceTimeSlot.Create(
+                    input?.Day,
+                    input?.StartTime,
+                    input?.EndTime);
+
+                if (slotResult.IsFailure)
+                {
+                    return Result<ExperienceProposalResponse>.Failure(
+                        $"TimeSlots[{index}]: {slotResult.Errors[0]}");
+                }
+
+                copiedTimeSlots.Add(slotResult.Value!);
+            }
+        }
+
+        // Create the copied proposal with the data supplied by the operator.
+        // US08 AC06: Preserve the original proposal identifier and the UTC
+        // timestamp of the copy. The new proposal is a separate entity,
+        // so subsequent changes to one proposal do not automatically affect the other.
+        var copyResult = targetItinerary.SubmitProposal(
+            targetSegmentId,
+            authenticatedOperatorId.Trim(),
+            request.Title,
+            request.Description,
+            request.Latitude ?? double.NaN,
+            request.Longitude ?? double.NaN,
+            ParsePricingType(request.PricingType),
+            request.Price,
+            request.DurationMinutes,
+            // US08 AC06: Store the link to the original proposal and the copy timestamp.
+            sourceProposalId: originalProposal.Id,
+            copiedAtUtc: DateTime.UtcNow,
+            timeSlots: copiedTimeSlots);
+
+        if (copyResult.IsFailure)
+        {
+            return Result<ExperienceProposalResponse>.Failure(
+                copyResult.Errors);
+        }
+
+        // Persist the copied proposal.
+        // US08 AC06: Save the new proposal and its original-proposal reference.
+        // The original proposal is not modified by this operation.
+        var saved = await _repository.TrySaveProposalAsync(
+            targetItineraryId,
+            cancellationToken);
+
+        if (!saved)
+        {
+            return Result<ExperienceProposalResponse>.Failure(
+                ClosedParticipationState.ClosedProposalRejectionMessage);
+        }
+
+        return Result<ExperienceProposalResponse>.Success(
+            ExperienceProposalResponse.FromEntity(copyResult.Value!));
     }
 }
