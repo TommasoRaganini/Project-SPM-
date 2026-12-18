@@ -602,4 +602,49 @@ public class ItinerariesController : ControllerBase
 
         return BadRequest(new { errors = result.Errors });
     }
+
+
+    /// <summary>
+    /// US08 AC01: Copies an operator's own proposal
+    /// to a segment of an itinerary open to participation.
+    /// </summary>
+    [HttpPost("{sourceItineraryId:guid}/proposals/{proposalId:guid}/copy/{targetItineraryId:guid}/segments/{targetSegmentId:guid}")]
+    [ProducesResponseType(typeof(ExperienceProposalResponse), StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> CopyProposal(
+    [FromRoute] Guid sourceItineraryId,
+    [FromRoute] Guid proposalId,
+    [FromRoute] Guid targetItineraryId,
+    [FromRoute] Guid targetSegmentId,
+    [FromBody] SubmitExperienceProposalRequest request,
+    [FromHeader(Name = "X-Operator-Id")] string? operatorId,
+    CancellationToken cancellationToken)
+    {
+        var result = await _itineraryService.CopyProposalAsync(
+            sourceItineraryId,
+            proposalId,
+            targetItineraryId,
+            targetSegmentId,
+            request,
+            operatorId ?? string.Empty,
+            cancellationToken);
+
+        if (result.IsSuccess)
+            return StatusCode(StatusCodes.Status201Created, result.Value);
+
+        var error = result.Errors.FirstOrDefault();
+
+        if (error == "Source proposal not found." ||
+            error == "Target itinerary not found.")
+            return NotFound(new { error });
+
+        if (error == "Only the proposal owner can copy it.")
+            return StatusCode(StatusCodes.Status403Forbidden, new { error });
+
+        return BadRequest(new { errors = result.Errors });
+    }
+
+
 }

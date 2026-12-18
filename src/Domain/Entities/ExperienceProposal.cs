@@ -1,3 +1,4 @@
+
 using Domain.Common;
 using Domain.States;
 
@@ -23,8 +24,17 @@ public class ExperienceProposal
     public ExperiencePricingType PricingType { get; private set; }
     public decimal Price { get; private set; }
     public int? DurationMinutes { get; private set; }
+
+    // US08 - AC06:
+    // Stores the identifier of the original proposal from which this proposal was copied.
+    // The reference allows the system to keep track of the relationship between the two proposals
+    // without sharing the same entity.
     public Guid? SourceProposalId { get; private set; }
+
+    // US08 - AC06:
+    // Stores the UTC date and time when the proposal was copied.
     public DateTime? CopiedAtUtc { get; private set; }
+
     public ProposalStatus Status { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
 
@@ -122,11 +132,19 @@ public class ExperienceProposal
             PricingType = pricingType!.Value,
             Price = pricing.Value,
             DurationMinutes = durationMinutes,
+
+            // US08 - AC06:
+            // When creating a copied proposal, preserve the reference to the original proposal
+            // and the UTC timestamp of the copy.
+            // These values do not create shared state between the two proposal entities.
             SourceProposalId = sourceProposalId,
             CopiedAtUtc = copiedAtUtc,
+
             CreatedAtUtc = createdAtUtc ?? DateTime.UtcNow
         };
 
+        // Each proposal owns its own time slot entities.
+        // This ensures that the copied proposal does not share time slot instances with the original.
         if (timeSlots != null)
             proposal._timeSlots.AddRange(timeSlots);
 
@@ -194,4 +212,3 @@ public class ExperienceProposal
         _ => new PendingApprovalProposalState()
     };
 }
-

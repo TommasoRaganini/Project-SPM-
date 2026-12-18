@@ -165,4 +165,17 @@ public interface IItineraryService
         UpdateProposalPriceRequest request,
         string authenticatedOperatorId,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// US08 AC01: Copies an operator's own proposal
+    /// to a segment of an itinerary open to participation.
+    /// </summary>
+    Task<Result<ExperienceProposalResponse>> CopyProposalAsync(
+     Guid sourceItineraryId,
+     Guid proposalId,
+     Guid targetItineraryId,
+     Guid targetSegmentId,
+     SubmitExperienceProposalRequest request,
+     string authenticatedOperatorId,
+     CancellationToken cancellationToken = default);
 }
