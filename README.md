@@ -39,7 +39,8 @@ ProjectSPM.slnx
     ├── Itineraries_US04.postman_collection.json # Postman collection for US04
     ├── Itineraries_US05.postman_collection.json # Postman collection for US05
     ├── Itineraries_US06.postman_collection.json # Postman collection for US06
-    └── Itineraries_US07.postman_collection.json # Postman collection for US07
+    ├── Itineraries_US07.postman_collection.json # Postman collection for US07
+    └── Itineraries_US08.postman_collection.json # Postman collection for US08
 ```
 
 ### Key Patterns Applied
@@ -139,6 +140,10 @@ Collections located in the `Postman/` directory:
   1. **Setup**: Creates and publishes an itinerary, then opens participation and reads its segments (AC01, AC08).
   2. **Submit Experiences**: Tests free and paid proposals, schedules, duration and invalid inputs (AC02–AC07).
   3. **Check Visibility and Price**: Checks that pending proposals are hidden and only the owner can change the price. The integration test seeds an approved proposal for AC09 and AC10.
+- **`Itineraries_US08.postman_collection.json`**:
+  1. **Setup**: Creates two published itineraries, opens participation and submits a paid proposal with weekly time slots.
+  2. **Preview and Copy**: Copies the proposal to another segment of the same itinerary and edits the title when copying to the second itinerary (AC01–AC03).
+  3. **Check Independence and Rejections**: Changes the copy's price, verifies the original is unchanged and tests invalid edits, ownership and destination restrictions (AC02, AC04–AC06).
 
 ---
 
@@ -221,9 +226,21 @@ Collections located in the `Postman/` directory:
 | **AC02** | A proposal requires a title, description, coordinates, segment and pricing type. | `POST /api/itineraries/{id}/segments/{segmentId}/proposals` validates the segment and requires explicit `Free` or `Paid` pricing. |
 | **AC03** | Free experiences cost zero. Paid experiences require a positive price in euros per person. | `ExperienceProposal` normalizes free prices to zero and validates paid amounts before saving. |
 | **AC04** | Invalid or missing paid prices are rejected. | JSON binding and domain validation return `400 Bad Request` for invalid amounts. |
-| **AC05** | Weekly time slots and duration are optional. | Each slot has a day name and local `startTime` and `endTime`. Starts precede ends. Same-day slots may touch but cannot overlap. Duration is a positive integer in minutes. |
+| **AC05** | Weekly time slots and duration are optional. | Each slot has a day name and local `startTime` and `endTime` in `HH:mm` or `HH:mm:ss` format. Starts precede ends. Same-day slots may touch but cannot overlap. Duration is a positive integer in minutes. |
 | **AC06** | Valid proposals await approval and belong to the operator. | The API records `X-Operator-Id` and returns `201 Created` with `PendingApproval`. |
 | **AC07** | Invalid submissions identify the fields to correct and save nothing. | Validation returns errors before the repository saves the proposal and its time slots. |
 | **AC08** | Closed itineraries reject submissions. | The existing participation state validates submissions before creation. |
 | **AC09** | Tourists can view approved experiences before selection. | `GET /api/itineraries/public-catalog/{id}` includes selectable experiences with segment ID, price, time slots and duration. |
 | **AC10** | A price change requires renewed approval. | The owner sends `pricingType` and `price` to `PUT /api/itineraries/{id}/proposals/{proposalId}/price`. An effective change returns an approved proposal to `PendingApproval`. |
+
+### US08: Copy an Experience Proposal to Another Segment
+> *As an economic operator, I want to copy my proposal to another segment, so that I can offer the same experience in several places without re-entering all its details.*
+
+| Criterion | Description | Implementation Details |
+|---|---|---|
+| **AC01** | The owner can copy a proposal in any state to another segment of the same or a different open itinerary. | `POST /api/itineraries/{sourceItineraryId}/proposals/{proposalId}/copy/{targetItineraryId}/segments/{targetSegmentId}` checks `X-Operator-Id` and `CanBeCopiedByOperator`. |
+| **AC02** | The owner can preview and edit the original details before submission. | `GET /api/itineraries/{sourceItineraryId}/proposals/{proposalId}/copy` returns the editable fields. POST `{}` to keep all values or send only the changes. Use `durationMinutes: null` or `timeSlots: []` to clear them. US07 validation applies. |
+| **AC03** | The copy belongs to the operator and the selected segment. The original remains unchanged. | The API returns `201 Created` with a new proposal ID and `PendingApproval` status. |
+| **AC04** | The original segment cannot be the destination. | `ExperienceProposal.ValidateCopy()` rejects the same segment with an explanatory `400 Bad Request`. |
+| **AC05** | Unauthorized copies, missing segments and closed itineraries are rejected. | A missing or different operator receives `403 Forbidden`. An invalid segment or closed participation returns `400 Bad Request` without saving a copy. |
+| **AC06** | The copy records its origin and time and remains independent of the original. | `SourceProposalId` and `CopiedAtUtc` link the proposals. Each has its own state, price and time slots. |
