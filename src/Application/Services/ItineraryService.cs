@@ -479,6 +479,87 @@ public class ItineraryService : IItineraryService
         if (itinerary == null)
             return Result<ExperienceProposalResponse>.Failure("Itinerary not found.");
 
+        return await SubmitToSegmentAsync(itinerary, segmentId, request, authenticatedOperatorId, cancellationToken);
+    }
+
+    /// <summary>
+    /// US08 AC02: Return the editable fields of the owner's proposal before copying it.
+    /// </summary>
+    public async Task<Result<SubmitExperienceProposalRequest>> GetProposalForCopyAsync(
+        Guid sourceItineraryId,
+        Guid proposalId,
+        string authenticatedOperatorId,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await GetCopySourceAsync(sourceItineraryId, proposalId, authenticatedOperatorId, cancellationToken);
+        if (result.IsFailure)
+            return Result<SubmitExperienceProposalRequest>.Failure(result.Errors);
+
+        return Result<SubmitExperienceProposalRequest>.Success(
+            new CopyExperienceProposalRequest().ApplyTo(result.Value.Proposal));
+    }
+
+    /// <summary>
+    /// US08 AC01-AC03: Copy an operator's own proposal with optional edits to another segment.
+    /// </summary>
+    public async Task<Result<ExperienceProposalResponse>> CopyProposalAsync(
+        Guid sourceItineraryId,
+        Guid proposalId,
+        Guid targetItineraryId,
+        Guid targetSegmentId,
+        CopyExperienceProposalRequest? request,
+        string authenticatedOperatorId,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await GetCopySourceAsync(sourceItineraryId, proposalId, authenticatedOperatorId, cancellationToken);
+        if (result.IsFailure)
+            return Result<ExperienceProposalResponse>.Failure(result.Errors);
+
+        var (source, original) = result.Value;
+        var eligibility = original.ValidateCopy(targetSegmentId);
+        if (eligibility.IsFailure)
+            return Result<ExperienceProposalResponse>.Failure(eligibility.Errors);
+
+        var target = sourceItineraryId == targetItineraryId
+            ? source
+            : await _repository.GetByIdAsync(targetItineraryId, cancellationToken);
+        if (target == null)
+            return Result<ExperienceProposalResponse>.Failure("Target itinerary not found.");
+
+        var data = (request ?? new CopyExperienceProposalRequest()).ApplyTo(original);
+        return await SubmitToSegmentAsync(target, targetSegmentId, data, original.OperatorId,
+            cancellationToken, original.Id);
+    }
+
+    private async Task<Result<(Itinerary Source, ExperienceProposal Proposal)>> GetCopySourceAsync(
+        Guid sourceItineraryId,
+        Guid proposalId,
+        string authenticatedOperatorId,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(authenticatedOperatorId))
+            return Result<(Itinerary, ExperienceProposal)>.Failure("Authenticated operator is required.");
+
+        var source = await _repository.GetByIdAsync(sourceItineraryId, cancellationToken);
+        var original = source?.Proposals.SingleOrDefault(p => p.Id == proposalId);
+        if (source == null || original == null)
+            return Result<(Itinerary, ExperienceProposal)>.Failure("Source proposal not found.");
+
+        if (!string.Equals(original.OperatorId, authenticatedOperatorId.Trim(), StringComparison.Ordinal))
+            return Result<(Itinerary, ExperienceProposal)>.Failure("Only the proposal owner can copy it.");
+
+        return Result<(Itinerary, ExperienceProposal)>.Success((source, original));
+    }
+
+    // US07 and US08 share validation, creation of independent time slots and the participation lock.
+    private async Task<Result<ExperienceProposalResponse>> SubmitToSegmentAsync(
+        Itinerary itinerary,
+        Guid segmentId,
+        SubmitExperienceProposalRequest? request,
+        string operatorId,
+        CancellationToken cancellationToken,
+        Guid? sourceProposalId = null)
+    {
         var eligibility = itinerary.ValidateProposalSubmission(segmentId);
         if (eligibility.IsFailure)
             return Result<ExperienceProposalResponse>.Failure(eligibility.Errors);
@@ -502,7 +583,7 @@ public class ItineraryService : IItineraryService
 
         var submitResult = itinerary.SubmitProposal(
             segmentId,
-            authenticatedOperatorId,
+            operatorId,
             request.Title,
             request.Description,
             request.Latitude ?? double.NaN,
@@ -510,12 +591,14 @@ public class ItineraryService : IItineraryService
             ParsePricingType(request.PricingType),
             request.Price,
             request.DurationMinutes,
+            sourceProposalId: sourceProposalId,
+            copiedAtUtc: sourceProposalId.HasValue ? DateTime.UtcNow : null,
             timeSlots: slots);
 
         if (submitResult.IsFailure)
             return Result<ExperienceProposalResponse>.Failure(submitResult.Errors);
 
-        if (!await _repository.TrySaveProposalAsync(itineraryId, cancellationToken))
+        if (!await _repository.TrySaveProposalAsync(itinerary.Id, cancellationToken))
             return Result<ExperienceProposalResponse>.Failure(ClosedParticipationState.ClosedProposalRejectionMessage);
 
         return Result<ExperienceProposalResponse>.Success(

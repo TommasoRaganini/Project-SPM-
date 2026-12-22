@@ -602,4 +602,69 @@ public class ItinerariesController : ControllerBase
 
         return BadRequest(new { errors = result.Errors });
     }
+
+    /// <summary>
+    /// US08 AC02: Return the editable fields of the owner's proposal before copying it.
+    /// </summary>
+    [HttpGet("{sourceItineraryId:guid}/proposals/{proposalId:guid}/copy")]
+    [ProducesResponseType(typeof(SubmitExperienceProposalRequest), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetProposalForCopy(
+        [FromRoute] Guid sourceItineraryId,
+        [FromRoute] Guid proposalId,
+        [FromHeader(Name = "X-Operator-Id")] string? operatorId,
+        CancellationToken cancellationToken)
+    {
+        var result = await _itineraryService.GetProposalForCopyAsync(
+            sourceItineraryId, proposalId, operatorId ?? string.Empty, cancellationToken);
+
+        return result.IsSuccess ? Ok(result.Value) : CopyProposalError(result.Errors);
+    }
+
+    /// <summary>
+    /// US08 AC01-AC03: Copy an operator's own proposal with optional edits to another segment.
+    /// </summary>
+    /// <remarks>
+    /// Send {} to copy unchanged, or supply only the fields to edit.
+    /// Set durationMinutes to null or timeSlots to [] to remove them.
+    /// </remarks>
+    [HttpPost("{sourceItineraryId:guid}/proposals/{proposalId:guid}/copy/{targetItineraryId:guid}/segments/{targetSegmentId:guid}")]
+    [ProducesResponseType(typeof(ExperienceProposalResponse), StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> CopyProposal(
+        [FromRoute] Guid sourceItineraryId,
+        [FromRoute] Guid proposalId,
+        [FromRoute] Guid targetItineraryId,
+        [FromRoute] Guid targetSegmentId,
+        [FromBody] CopyExperienceProposalRequest? request,
+        [FromHeader(Name = "X-Operator-Id")] string? operatorId,
+        CancellationToken cancellationToken)
+    {
+        var result = await _itineraryService.CopyProposalAsync(
+            sourceItineraryId,
+            proposalId,
+            targetItineraryId,
+            targetSegmentId,
+            request,
+            operatorId ?? string.Empty,
+            cancellationToken);
+
+        return result.IsSuccess
+            ? StatusCode(StatusCodes.Status201Created, result.Value)
+            : CopyProposalError(result.Errors);
+    }
+
+    private IActionResult CopyProposalError(IReadOnlyList<string> errors)
+    {
+        var error = errors.FirstOrDefault();
+        if (error is "Source proposal not found." or "Target itinerary not found.")
+            return NotFound(new { error });
+        if (error is "Authenticated operator is required." or "Only the proposal owner can copy it.")
+            return StatusCode(StatusCodes.Status403Forbidden, new { error });
+
+        return BadRequest(new { errors });
+    }
 }

@@ -105,6 +105,49 @@ public class ExperienceProposalIntegrationTests
         (await db.ExperienceProposals.AnyAsync(p => p.ItineraryId == itinerary.Id)).Should().BeFalse();
     }
 
+    [Theory]
+    [InlineData("09:30", "10:00:00", "09:30:00", "10:00:00")]
+    [InlineData("09:30:15", "10:00", "09:30:15", "10:00:00")]
+    [InlineData("09:30:15.123456", "10:00:01", "09:30:15.123456", "10:00:01")]
+    public async Task AC05_TimeSlots_ShouldAcceptOptionalSeconds(
+        string startTime, string endTime, string expectedStart, string expectedEnd)
+    {
+        var itinerary = await CreateOpenItineraryAsync();
+        var path = $"/api/itineraries/{itinerary.Id}/segments/{itinerary.Segments.Single().Id}/proposals";
+        var response = await _client.PostAsJsonAsync(path, new
+        {
+            title = "Tour", description = "Museum visit", latitude = 41, longitude = 12, pricingType = "Free",
+            timeSlots = new[] { new { day = "Monday", startTime, endTime } }
+        });
+
+        response.StatusCode.Should().Be(HttpStatusCode.Created);
+        var proposal = (await response.Content.ReadFromJsonAsync<ExperienceProposalResponse>())!;
+        var slot = proposal.TimeSlots.Single();
+        slot.StartTime.Should().Be(TimeOnly.Parse(expectedStart));
+        slot.EndTime.Should().Be(TimeOnly.Parse(expectedEnd));
+    }
+
+    [Theory]
+    [InlineData("24:00")]
+    [InlineData("09:60")]
+    [InlineData("09:30:00.")]
+    [InlineData("invalid")]
+    public async Task AC05_InvalidTime_ShouldExplainAcceptedFormats(string startTime)
+    {
+        var itinerary = await CreateOpenItineraryAsync();
+        var path = $"/api/itineraries/{itinerary.Id}/segments/{itinerary.Segments.Single().Id}/proposals";
+        var response = await _client.PostAsJsonAsync(path, new
+        {
+            title = "Tour", description = "Museum visit", latitude = 41, longitude = 12, pricingType = "Free",
+            timeSlots = new[] { new { day = "Monday", startTime, endTime = "11:00" } }
+        });
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await response.Content.ReadAsStringAsync()).Should().Contain("startTime").And.Contain("HH:mm or HH:mm:ss");
+        await using var db = new ApplicationDbContext(_options);
+        (await db.ExperienceProposals.AnyAsync(p => p.ItineraryId == itinerary.Id)).Should().BeFalse();
+    }
+
     [Fact]
     public async Task AC08_ClosureAfterLoading_ShouldPreventStaleSubmission()
     {

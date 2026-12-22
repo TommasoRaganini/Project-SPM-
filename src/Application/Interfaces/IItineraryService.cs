@@ -165,4 +165,25 @@ public interface IItineraryService
         UpdateProposalPriceRequest request,
         string authenticatedOperatorId,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// US08 AC02: Return the editable fields of the owner's proposal before copying it.
+    /// </summary>
+    Task<Result<SubmitExperienceProposalRequest>> GetProposalForCopyAsync(
+        Guid sourceItineraryId,
+        Guid proposalId,
+        string authenticatedOperatorId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// US08 AC01-AC03: Copy an operator's own proposal with optional edits to another segment.
+    /// </summary>
+    Task<Result<ExperienceProposalResponse>> CopyProposalAsync(
+        Guid sourceItineraryId,
+        Guid proposalId,
+        Guid targetItineraryId,
+        Guid targetSegmentId,
+        CopyExperienceProposalRequest? request,
+        string authenticatedOperatorId,
+        CancellationToken cancellationToken = default);
 }

@@ -136,6 +136,21 @@ public class ExperienceProposal
     }
 
     /// <summary>
+    /// US08 AC01, AC04: Check the source state and segment before validating the destination.
+    /// </summary>
+    public Result<ExperienceProposal> ValidateCopy(Guid targetSegmentId)
+    {
+        if (!State.CanBeCopiedByOperator)
+            return Result<ExperienceProposal>.Failure("The proposal cannot be copied in its current state.");
+
+        if (SegmentId == targetSegmentId)
+            return Result<ExperienceProposal>.Failure(
+                "A proposal cannot be copied to the same segment as the original proposal.");
+
+        return Result<ExperienceProposal>.Success(this);
+    }
+
+    /// <summary>
     /// US07 AC10: An effective price change requires a new approval.
     /// </summary>
     public Result<ExperienceProposal> UpdatePrice(ExperiencePricingType? pricingType, decimal? price)
@@ -194,4 +209,3 @@ public class ExperienceProposal
         _ => new PendingApprovalProposalState()
     };
 }
-
