@@ -1,3 +1,4 @@
+using Api.Serialization;
 using Application.Interfaces;
 using Application.Services;
 using Infrastructure.Persistence;
@@ -19,7 +20,8 @@ builder.Services.AddScoped<IItineraryRepository, ItineraryRepository>();
 builder.Services.AddScoped<IItineraryService, ItineraryService>();
 
 // Controllers and Swagger/OpenAPI
-builder.Services.AddControllers();
+builder.Services.AddControllers()
+    .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new TimeOnlyJsonConverter()));
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
 {
