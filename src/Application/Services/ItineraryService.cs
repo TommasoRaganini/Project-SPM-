@@ -1,4 +1,3 @@
-
 using Application.DTOs.Requests;
 using Application.DTOs.Responses;
 using Application.Interfaces;
@@ -232,7 +231,7 @@ public class ItineraryService : IItineraryService
         string authenticatedEditorId,
         CancellationToken cancellationToken = default)
     {
-        var itinerary = await _repository.GetByIdAsync(id: itineraryId, cancellationToken: cancellationToken);
+        var itinerary = await _repository.GetByIdAsync(itineraryId, cancellationToken);
         if (itinerary == null)
             return Result<IReadOnlyList<ItineraryStopResponse>>.Failure("Itinerary not found.");
 
@@ -480,6 +479,87 @@ public class ItineraryService : IItineraryService
         if (itinerary == null)
             return Result<ExperienceProposalResponse>.Failure("Itinerary not found.");
 
+        return await SubmitToSegmentAsync(itinerary, segmentId, request, authenticatedOperatorId, cancellationToken);
+    }
+
+    /// <summary>
+    /// US08 AC02: Return the editable fields of the owner's proposal before copying it.
+    /// </summary>
+    public async Task<Result<SubmitExperienceProposalRequest>> GetProposalForCopyAsync(
+        Guid sourceItineraryId,
+        Guid proposalId,
+        string authenticatedOperatorId,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await GetCopySourceAsync(sourceItineraryId, proposalId, authenticatedOperatorId, cancellationToken);
+        if (result.IsFailure)
+            return Result<SubmitExperienceProposalRequest>.Failure(result.Errors);
+
+        return Result<SubmitExperienceProposalRequest>.Success(
+            new CopyExperienceProposalRequest().ApplyTo(result.Value.Proposal));
+    }
+
+    /// <summary>
+    /// US08 AC01-AC03: Copy an operator's own proposal with optional edits to another segment.
+    /// </summary>
+    public async Task<Result<ExperienceProposalResponse>> CopyProposalAsync(
+        Guid sourceItineraryId,
+        Guid proposalId,
+        Guid targetItineraryId,
+        Guid targetSegmentId,
+        CopyExperienceProposalRequest? request,
+        string authenticatedOperatorId,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await GetCopySourceAsync(sourceItineraryId, proposalId, authenticatedOperatorId, cancellationToken);
+        if (result.IsFailure)
+            return Result<ExperienceProposalResponse>.Failure(result.Errors);
+
+        var (source, original) = result.Value;
+        var eligibility = original.ValidateCopy(targetSegmentId);
+        if (eligibility.IsFailure)
+            return Result<ExperienceProposalResponse>.Failure(eligibility.Errors);
+
+        var target = sourceItineraryId == targetItineraryId
+            ? source
+            : await _repository.GetByIdAsync(targetItineraryId, cancellationToken);
+        if (target == null)
+            return Result<ExperienceProposalResponse>.Failure("Target itinerary not found.");
+
+        var data = (request ?? new CopyExperienceProposalRequest()).ApplyTo(original);
+        return await SubmitToSegmentAsync(target, targetSegmentId, data, original.OperatorId,
+            cancellationToken, original.Id);
+    }
+
+    private async Task<Result<(Itinerary Source, ExperienceProposal Proposal)>> GetCopySourceAsync(
+        Guid sourceItineraryId,
+        Guid proposalId,
+        string authenticatedOperatorId,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(authenticatedOperatorId))
+            return Result<(Itinerary, ExperienceProposal)>.Failure("Authenticated operator is required.");
+
+        var source = await _repository.GetByIdAsync(sourceItineraryId, cancellationToken);
+        var original = source?.Proposals.SingleOrDefault(p => p.Id == proposalId);
+        if (source == null || original == null)
+            return Result<(Itinerary, ExperienceProposal)>.Failure("Source proposal not found.");
+
+        if (!string.Equals(original.OperatorId, authenticatedOperatorId.Trim(), StringComparison.Ordinal))
+            return Result<(Itinerary, ExperienceProposal)>.Failure("Only the proposal owner can copy it.");
+
+        return Result<(Itinerary, ExperienceProposal)>.Success((source, original));
+    }
+
+    // US07 and US08 share validation, creation of independent time slots and the participation lock.
+    private async Task<Result<ExperienceProposalResponse>> SubmitToSegmentAsync(
+        Itinerary itinerary,
+        Guid segmentId,
+        SubmitExperienceProposalRequest? request,
+        string operatorId,
+        CancellationToken cancellationToken,
+        Guid? sourceProposalId = null)
+    {
         var eligibility = itinerary.ValidateProposalSubmission(segmentId);
         if (eligibility.IsFailure)
             return Result<ExperienceProposalResponse>.Failure(eligibility.Errors);
@@ -503,7 +583,7 @@ public class ItineraryService : IItineraryService
 
         var submitResult = itinerary.SubmitProposal(
             segmentId,
-            authenticatedOperatorId,
+            operatorId,
             request.Title,
             request.Description,
             request.Latitude ?? double.NaN,
@@ -511,12 +591,14 @@ public class ItineraryService : IItineraryService
             ParsePricingType(request.PricingType),
             request.Price,
             request.DurationMinutes,
+            sourceProposalId: sourceProposalId,
+            copiedAtUtc: sourceProposalId.HasValue ? DateTime.UtcNow : null,
             timeSlots: slots);
 
         if (submitResult.IsFailure)
             return Result<ExperienceProposalResponse>.Failure(submitResult.Errors);
 
-        if (!await _repository.TrySaveProposalAsync(itineraryId, cancellationToken))
+        if (!await _repository.TrySaveProposalAsync(itinerary.Id, cancellationToken))
             return Result<ExperienceProposalResponse>.Failure(ClosedParticipationState.ClosedProposalRejectionMessage);
 
         return Result<ExperienceProposalResponse>.Success(
@@ -533,7 +615,7 @@ public class ItineraryService : IItineraryService
         string authenticatedOperatorId,
         CancellationToken cancellationToken = default)
     {
-        var itinerary = await _repository.GetByIdAsync(id: itineraryId, cancellationToken: cancellationToken);
+        var itinerary = await _repository.GetByIdAsync(itineraryId, cancellationToken);
         var proposal = itinerary?.Proposals.SingleOrDefault(p => p.Id == proposalId);
         if (proposal == null)
             return Result<ExperienceProposalResponse>.Failure("Proposal not found.");
@@ -620,158 +702,5 @@ public class ItineraryService : IItineraryService
             itinerary.ParticipationState.CanAcceptProposals,
             MapDetailedSegments(itinerary),
             history);
-    }
-
-    /// <summary>
-    /// US08 AC01-AC02: Copies an operator's own proposal
-    /// to a segment of an itinerary open to participation,
-    /// allowing the operator to modify the copied data.
-    /// US08 AC04: Rejects the copy if the target segment
-    /// is the same as the original proposal's segment.
-    /// US08 AC05: Rejects the copy if the proposal does not
-    /// belong to the authenticated operator, the target segment
-    /// does not exist, or target itinerary participation is closed.
-    /// </summary>
-    public async Task<Result<ExperienceProposalResponse>> CopyProposalAsync(
-        Guid sourceItineraryId,
-        Guid proposalId,
-        Guid targetItineraryId,
-        Guid targetSegmentId,
-        SubmitExperienceProposalRequest request,
-        string authenticatedOperatorId,
-        CancellationToken cancellationToken = default)
-    {
-        // Check authenticated operator.
-        if (string.IsNullOrWhiteSpace(authenticatedOperatorId))
-        {
-            return Result<ExperienceProposalResponse>.Failure(
-                "Authenticated operator is required.");
-        }
-
-        // Check request.
-        if (request == null)
-        {
-            return Result<ExperienceProposalResponse>.Failure(
-                "Proposal payload is required.");
-        }
-
-        // Retrieve the source itinerary and original proposal.
-        var sourceItinerary = await _repository.GetByIdAsync(
-            sourceItineraryId,
-            cancellationToken);
-
-        var originalProposal = sourceItinerary?.Proposals
-            .SingleOrDefault(p => p.Id == proposalId);
-
-        if (originalProposal == null)
-        {
-            return Result<ExperienceProposalResponse>.Failure(
-                "Source proposal not found.");
-        }
-
-        // Only the owner can copy the proposal.
-        if (!string.Equals(
-            originalProposal.OperatorId,
-            authenticatedOperatorId.Trim(),
-            StringComparison.Ordinal))
-        {
-            return Result<ExperienceProposalResponse>.Failure(
-                "Only the proposal owner can copy it.");
-        }
-
-        // Retrieve the target itinerary.
-        var targetItinerary = await _repository.GetByIdAsync(
-            targetItineraryId,
-            cancellationToken);
-
-        if (targetItinerary == null)
-        {
-            return Result<ExperienceProposalResponse>.Failure(
-                "Target itinerary not found.");
-        }
-
-        // Validate target itinerary and segment.
-        var targetValidation = targetItinerary.ValidateProposalSubmission(
-            targetSegmentId);
-
-        if (targetValidation.IsFailure)
-        {
-            return Result<ExperienceProposalResponse>.Failure(
-                targetValidation.Errors);
-        }
-
-        // US08 AC04: A proposal cannot be copied to its original segment.
-        if (originalProposal.SegmentId == targetSegmentId)
-        {
-            return Result<ExperienceProposalResponse>.Failure(
-                "A proposal cannot be copied to the same segment as the original proposal.");
-        }
-
-        // Create new time slots using the data supplied in the request.
-        // US08 AC06: Each time slot is recreated as a new entity,
-        // so the copied proposal does not share time slot instances with the original.
-        var copiedTimeSlots = new List<ExperienceTimeSlot>();
-
-        if (request.TimeSlots != null)
-        {
-            for (var index = 0; index < request.TimeSlots.Count; index++)
-            {
-                var input = request.TimeSlots[index];
-
-                var slotResult = ExperienceTimeSlot.Create(
-                    input?.Day,
-                    input?.StartTime,
-                    input?.EndTime);
-
-                if (slotResult.IsFailure)
-                {
-                    return Result<ExperienceProposalResponse>.Failure(
-                        $"TimeSlots[{index}]: {slotResult.Errors[0]}");
-                }
-
-                copiedTimeSlots.Add(slotResult.Value!);
-            }
-        }
-
-        // Create the copied proposal with the data supplied by the operator.
-        // US08 AC06: Preserve the original proposal identifier and the UTC
-        // timestamp of the copy. The new proposal is a separate entity,
-        // so subsequent changes to one proposal do not automatically affect the other.
-        var copyResult = targetItinerary.SubmitProposal(
-            targetSegmentId,
-            authenticatedOperatorId.Trim(),
-            request.Title,
-            request.Description,
-            request.Latitude ?? double.NaN,
-            request.Longitude ?? double.NaN,
-            ParsePricingType(request.PricingType),
-            request.Price,
-            request.DurationMinutes,
-            // US08 AC06: Store the link to the original proposal and the copy timestamp.
-            sourceProposalId: originalProposal.Id,
-            copiedAtUtc: DateTime.UtcNow,
-            timeSlots: copiedTimeSlots);
-
-        if (copyResult.IsFailure)
-        {
-            return Result<ExperienceProposalResponse>.Failure(
-                copyResult.Errors);
-        }
-
-        // Persist the copied proposal.
-        // US08 AC06: Save the new proposal and its original-proposal reference.
-        // The original proposal is not modified by this operation.
-        var saved = await _repository.TrySaveProposalAsync(
-            targetItineraryId,
-            cancellationToken);
-
-        if (!saved)
-        {
-            return Result<ExperienceProposalResponse>.Failure(
-                ClosedParticipationState.ClosedProposalRejectionMessage);
-        }
-
-        return Result<ExperienceProposalResponse>.Success(
-            ExperienceProposalResponse.FromEntity(copyResult.Value!));
     }
 }

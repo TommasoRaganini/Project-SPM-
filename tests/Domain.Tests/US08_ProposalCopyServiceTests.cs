@@ -1,4 +1,3 @@
-﻿
 using Application.DTOs.Requests;
 using Application.Services;
 using Domain.Entities;
@@ -10,850 +9,224 @@ namespace Domain.Tests;
 
 public class US08_ProposalCopyServiceTests
 {
+    private readonly InMemoryItineraryRepository _repository = new();
+    private readonly ItineraryService _service;
+    private readonly Itinerary _source = CreateOpenItinerary("Source");
+    private readonly Itinerary _target = CreateOpenItinerary("Target");
+    private readonly ExperienceProposal _original;
+    private Guid TargetSegmentId => _target.Segments.First().Id;
+
+    public US08_ProposalCopyServiceTests()
+    {
+        _service = new ItineraryService(_repository);
+        _repository.Items.AddRange(new[] { _source, _target });
+        var slot = ExperienceTimeSlot.Create("Tuesday", new TimeOnly(9, 0), new TimeOnly(11, 0)).Value!;
+        _original = _source.SubmitProposal(_source.Segments.First().Id, "owner",
+            "Museum tour", "Guided visit", 43, 11, ExperiencePricingType.Paid, 20m, 60,
+            timeSlots: new[] { slot }).Value!;
+    }
+
+    [Theory]
+    [InlineData(ProposalStatus.PendingApproval)]
+    [InlineData(ProposalStatus.Approved)]
+    [InlineData(ProposalStatus.Rejected)]
+    [InlineData(ProposalStatus.Withdrawn)]
+    public async Task AC01_AC03_OwnerCanCopyAnyStateToAnotherItinerary(ProposalStatus status)
+    {
+        _original.TransitionTo(status switch
+        {
+            ProposalStatus.Approved => new ApprovedProposalState(),
+            ProposalStatus.Rejected => new RejectedProposalState(),
+            ProposalStatus.Withdrawn => new WithdrawnProposalState(),
+            _ => new PendingApprovalProposalState()
+        });
+        _source.CloseParticipation("editor");
+
+        var result = await _service.CopyProposalAsync(_source.Id, _original.Id,
+            _target.Id, TargetSegmentId, new(), "owner");
+
+        result.IsSuccess.Should().BeTrue();
+        var copy = _target.Proposals.Single();
+        copy.Id.Should().NotBe(_original.Id);
+        copy.OperatorId.Should().Be("owner");
+        copy.ItineraryId.Should().Be(_target.Id);
+        copy.SegmentId.Should().Be(TargetSegmentId);
+        copy.Status.Should().Be(ProposalStatus.PendingApproval);
+        copy.State.IsSelectableByTourist.Should().BeFalse();
+        copy.Title.Should().Be(_original.Title);
+        copy.Description.Should().Be(_original.Description);
+        copy.Latitude.Should().Be(_original.Latitude);
+        copy.Longitude.Should().Be(_original.Longitude);
+        copy.PricingType.Should().Be(_original.PricingType);
+        copy.Price.Should().Be(_original.Price);
+        copy.DurationMinutes.Should().Be(_original.DurationMinutes);
+        copy.TimeSlots.Should().BeEquivalentTo(_original.TimeSlots, options => options
+            .Excluding(s => s.Id).Excluding(s => s.ProposalId));
+        _original.Status.Should().Be(status);
+        _source.Proposals.Should().ContainSingle();
+        _repository.SaveCount.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task AC01_AC02_AnotherSegmentOfSameItinerary_ShouldKeepUneditedFields()
+    {
+        var other = _source.Segments.Single(s => s.Id != _original.SegmentId);
+        var result = await _service.CopyProposalAsync(_source.Id, _original.Id, _source.Id,
+            other.Id, new() { Title = "Evening tour" }, "owner");
+
+        result.IsSuccess.Should().BeTrue();
+        _source.Proposals.Should().HaveCount(2);
+        var copy = _source.Proposals.Single(p => p.SegmentId == other.Id);
+        copy.Title.Should().Be("Evening tour");
+        copy.Price.Should().Be(20m);
+        copy.DurationMinutes.Should().Be(60);
+        copy.TimeSlots.Should().ContainSingle();
+        _original.Title.Should().Be("Museum tour");
+    }
+
+    [Fact]
+    public async Task AC02_OperatorCanEditAllFieldsBeforeSubmission()
+    {
+        var edits = new CopyExperienceProposalRequest
+        {
+            Title = "Boat tour", Description = "River trip", Latitude = 45, Longitude = 9,
+            PricingType = "Paid", Price = 30m, DurationMinutes = 90,
+            TimeSlots = new[] { new ExperienceTimeSlotRequest("Friday", new TimeOnly(10, 0), new TimeOnly(12, 0)) }
+        };
+
+        var result = await _service.CopyProposalAsync(_source.Id, _original.Id,
+            _target.Id, TargetSegmentId, edits, "owner");
+
+        result.IsSuccess.Should().BeTrue();
+        var copy = _target.Proposals.Single();
+        copy.Title.Should().Be("Boat tour");
+        copy.Description.Should().Be("River trip");
+        copy.Latitude.Should().Be(45);
+        copy.Longitude.Should().Be(9);
+        copy.PricingType.Should().Be(ExperiencePricingType.Paid);
+        copy.Price.Should().Be(30m);
+        copy.DurationMinutes.Should().Be(90);
+        var slot = copy.TimeSlots.Single();
+        slot.Day.Should().Be(DayOfWeek.Friday);
+        slot.StartTime.Should().Be(new TimeOnly(10, 0));
+        slot.EndTime.Should().Be(new TimeOnly(12, 0));
+        _original.Title.Should().Be("Museum tour");
+        _original.Description.Should().Be("Guided visit");
+        _original.Latitude.Should().Be(43);
+        _original.Longitude.Should().Be(11);
+        _original.Price.Should().Be(20m);
+        _original.DurationMinutes.Should().Be(60);
+        _original.TimeSlots.Single().Day.Should().Be(DayOfWeek.Tuesday);
+    }
+
+    public static IEnumerable<object[]> InvalidEdits()
+    {
+        var slot = new ExperienceTimeSlotRequest("Monday", new TimeOnly(9, 0), new TimeOnly(11, 0));
+        foreach (var edit in new CopyExperienceProposalRequest[]
+        {
+            new() { Title = null }, new() { Description = null }, new() { Title = " " },
+            new() { Latitude = 91 }, new() { Longitude = 181 }, new() { Latitude = null },
+            new() { Price = 0 }, new() { Price = null }, new() { PricingType = "Invalid" },
+            new() { DurationMinutes = 0 },
+            new() { TimeSlots = new[] { slot with { EndTime = new TimeOnly(8, 0) } } },
+            new() { TimeSlots = new[] { slot, slot with { StartTime = new TimeOnly(10, 0) } } }
+        })
+            yield return new object[] { edit };
+    }
+
+    [Theory]
+    [MemberData(nameof(InvalidEdits))]
+    public async Task AC02_InvalidEdits_ShouldFailUS07Validation(CopyExperienceProposalRequest edit)
+    {
+        var result = await _service.CopyProposalAsync(_source.Id, _original.Id,
+            _target.Id, TargetSegmentId, edit, "owner");
+
+        result.IsFailure.Should().BeTrue();
+        result.Errors.Should().NotBeEmpty();
+        _target.Proposals.Should().BeEmpty();
+        _repository.SaveCount.Should().Be(0);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task AC01_OwnerCanCopyOwnProposalRegardlessOfItsState(
-        bool isApproved)
+    public async Task AC04_SameSegment_ShouldAlwaysExplainRejection(bool closed)
     {
-        // Arrange
-        var (service, repository, sourceItinerary, targetItinerary) =
-            CreateSetup();
+        if (closed)
+            _source.CloseParticipation("editor");
 
-        var sourceSegment = sourceItinerary.Segments.Single();
-        var targetSegment = targetItinerary.Segments.Single();
+        var result = await _service.CopyProposalAsync(_source.Id, _original.Id,
+            _source.Id, _original.SegmentId, new(), "owner");
 
-        var originalProposal = sourceItinerary.SubmitProposal(
-            sourceSegment.Id,
-            "owner",
-            "Museum tour",
-            "Visit to the city museum",
-            43,
-            11).Value!;
-
-        if (isApproved)
-            originalProposal.TransitionTo(new ApprovedProposalState());
-
-        repository.Items.Add(sourceItinerary);
-        repository.Items.Add(targetItinerary);
-
-        var request = new SubmitExperienceProposalRequest(
-            originalProposal.Title,
-            originalProposal.Description,
-            originalProposal.Latitude,
-            originalProposal.Longitude,
-            originalProposal.PricingType.ToString(),
-            originalProposal.Price,
-            originalProposal.DurationMinutes);
-
-        // Act
-        var result = await service.CopyProposalAsync(
-            sourceItinerary.Id,
-            originalProposal.Id,
-            targetItinerary.Id,
-            targetSegment.Id,
-            request,
-            "owner");
-
-        // Assert
-        result.IsSuccess.Should().BeTrue();
-
-        var copiedProposal = targetItinerary.Proposals.Single();
-
-        copiedProposal.Id.Should().NotBe(originalProposal.Id);
-        copiedProposal.OperatorId.Should().Be("owner");
-        copiedProposal.ItineraryId.Should().Be(targetItinerary.Id);
-        copiedProposal.SegmentId.Should().Be(targetSegment.Id);
-
-        copiedProposal.Title.Should().Be(originalProposal.Title);
-        copiedProposal.Description.Should().Be(originalProposal.Description);
-        copiedProposal.Latitude.Should().Be(originalProposal.Latitude);
-        copiedProposal.Longitude.Should().Be(originalProposal.Longitude);
-
-        copiedProposal.Status.Should().Be(ProposalStatus.PendingApproval);
-        copiedProposal.SourceProposalId.Should().Be(originalProposal.Id);
-        copiedProposal.CopiedAtUtc.Should().NotBeNull();
-
-        originalProposal.Status.Should().Be(
-            isApproved
-                ? ProposalStatus.Approved
-                : ProposalStatus.PendingApproval);
-
-        repository.SaveCount.Should().Be(1);
-    }
-
-    [Fact]
-    public async Task AC02_CopyContainsAllDataModifiedByOperator()
-    {
-        // Arrange
-        var (service, repository, sourceItinerary, targetItinerary) =
-            CreateSetup();
-
-        var sourceSegment = sourceItinerary.Segments.Single();
-        var targetSegment = targetItinerary.Segments.Single();
-
-        var originalProposal = sourceItinerary.SubmitProposal(
-            sourceSegment.Id,
-            "owner",
-            "Original title",
-            "Original description",
-            43,
-            11).Value!;
-
-        repository.Items.Add(sourceItinerary);
-        repository.Items.Add(targetItinerary);
-
-        var request = new SubmitExperienceProposalRequest(
-            "Modified museum tour",
-            "A new description for the museum tour",
-            45.4642,
-            9.1900,
-            "Paid",
-            30m,
-            90,
-            new List<ExperienceTimeSlotRequest?>
-            {
-                new(
-                    "Tuesday",
-                    new TimeOnly(9, 0),
-                    new TimeOnly(11, 0))
-            });
-
-        // Act
-        var result = await service.CopyProposalAsync(
-            sourceItinerary.Id,
-            originalProposal.Id,
-            targetItinerary.Id,
-            targetSegment.Id,
-            request,
-            "owner");
-
-        // Assert
-        result.IsSuccess.Should().BeTrue();
-
-        var copiedProposal = targetItinerary.Proposals.Single();
-
-        copiedProposal.Title.Should().Be("Modified museum tour");
-        copiedProposal.Description.Should().Be(
-            "A new description for the museum tour");
-
-        copiedProposal.Latitude.Should().Be(45.4642);
-        copiedProposal.Longitude.Should().Be(9.1900);
-
-        copiedProposal.PricingType.ToString().Should().Be("Paid");
-        copiedProposal.Price.Should().Be(30m);
-
-        copiedProposal.DurationMinutes.Should().Be(90);
-
-        copiedProposal.TimeSlots.Should().HaveCount(1);
-
-        var copiedSlot = copiedProposal.TimeSlots.Single();
-
-        copiedSlot.Day.Should().Be(DayOfWeek.Tuesday);
-        copiedSlot.StartTime.Should().Be(new TimeOnly(9, 0));
-        copiedSlot.EndTime.Should().Be(new TimeOnly(11, 0));
-
-        copiedProposal.Status.Should().Be(ProposalStatus.PendingApproval);
-
-        // The original proposal must remain unchanged.
-        originalProposal.Title.Should().Be("Original title");
-        originalProposal.Description.Should().Be("Original description");
-        originalProposal.Latitude.Should().Be(43);
-        originalProposal.Longitude.Should().Be(11);
-
-        repository.SaveCount.Should().Be(1);
+        result.Errors.Should().Contain("A proposal cannot be copied to the same segment as the original proposal.");
+        _source.Proposals.Should().ContainSingle();
+        _repository.SaveCount.Should().Be(0);
     }
 
     [Theory]
-    [MemberData(nameof(InvalidProposalData))]
-    public async Task AC02_CopyRejectsInvalidProposalData(
-        string? title,
-        string? description,
-        double latitude,
-        double longitude,
-        string pricingType,
-        decimal? price,
-        int? durationMinutes)
+    [InlineData(" ", "Authenticated operator is required.")]
+    [InlineData("other", "Only the proposal owner can copy it.")]
+    public async Task AC05_OnlyOwnerCanCopy(string operatorId, string error)
     {
-        // Arrange
-        var (service, repository, sourceItinerary, targetItinerary) =
-            CreateSetup();
+        var result = await _service.CopyProposalAsync(_source.Id, _original.Id,
+            _target.Id, TargetSegmentId, new(), operatorId);
 
-        var sourceSegment = sourceItinerary.Segments.Single();
-        var targetSegment = targetItinerary.Segments.Single();
-
-        var originalProposal = sourceItinerary.SubmitProposal(
-            sourceSegment.Id,
-            "owner",
-            "Original title",
-            "Original description",
-            43,
-            11).Value!;
-
-        repository.Items.Add(sourceItinerary);
-        repository.Items.Add(targetItinerary);
-
-        var request = new SubmitExperienceProposalRequest(
-            title,
-            description,
-            latitude,
-            longitude,
-            pricingType,
-            price,
-            durationMinutes);
-
-        // Act
-        var result = await service.CopyProposalAsync(
-            sourceItinerary.Id,
-            originalProposal.Id,
-            targetItinerary.Id,
-            targetSegment.Id,
-            request,
-            "owner");
-
-        // Assert
-        result.IsFailure.Should().BeTrue();
-        targetItinerary.Proposals.Should().BeEmpty();
-        repository.SaveCount.Should().Be(0);
-    }
-
-    public static IEnumerable<object?[]> InvalidProposalData =>
-        new List<object?[]>
-        {
-            new object?[] { null, "Valid description", 43d, 11d, "Free", null, 60 },
-            new object?[] { "Valid title", null, 43d, 11d, "Free", null, 60 },
-            new object?[] { "Valid title", "Valid description", 91d, 11d, "Free", null, 60 },
-            new object?[] { "Valid title", "Valid description", 43d, 181d, "Free", null, 60 },
-            new object?[] { "Valid title", "Valid description", 43d, 11d, "Paid", 0m, 60 },
-            new object?[] { "Valid title", "Valid description", 43d, 11d, "Invalid", null, 60 },
-            new object?[] { "Valid title", "Valid description", 43d, 11d, "Free", null, 0 }
-        };
-
-    [Fact]
-    public async Task AC02_CopyRejectsInvalidTimeSlot()
-    {
-        // Arrange
-        var (service, repository, sourceItinerary, targetItinerary) =
-            CreateSetup();
-
-        var sourceSegment = sourceItinerary.Segments.Single();
-        var targetSegment = targetItinerary.Segments.Single();
-
-        var originalProposal = sourceItinerary.SubmitProposal(
-            sourceSegment.Id,
-            "owner",
-            "Original title",
-            "Original description",
-            43,
-            11).Value!;
-
-        repository.Items.Add(sourceItinerary);
-        repository.Items.Add(targetItinerary);
-
-        var request = new SubmitExperienceProposalRequest(
-            "Copied title",
-            "Copied description",
-            43,
-            11,
-            "Free",
-            null,
-            60,
-            new List<ExperienceTimeSlotRequest?>
-            {
-                new(
-                    "NotADay",
-                    new TimeOnly(9, 0),
-                    new TimeOnly(11, 0))
-            });
-
-        // Act
-        var result = await service.CopyProposalAsync(
-            sourceItinerary.Id,
-            originalProposal.Id,
-            targetItinerary.Id,
-            targetSegment.Id,
-            request,
-            "owner");
-
-        // Assert
-        result.IsFailure.Should().BeTrue();
-        targetItinerary.Proposals.Should().BeEmpty();
-        repository.SaveCount.Should().Be(0);
+        result.Errors.Should().Contain(error);
+        _target.Proposals.Should().BeEmpty();
+        _repository.SaveCount.Should().Be(0);
     }
 
     [Fact]
-    public async Task AC02_CopyRejectsOverlappingTimeSlots()
+    public async Task AC05_MissingSegment_ShouldRejectCopy()
     {
-        // Arrange
-        var (service, repository, sourceItinerary, targetItinerary) =
-            CreateSetup();
+        var result = await _service.CopyProposalAsync(_source.Id, _original.Id,
+            _target.Id, Guid.NewGuid(), new(), "owner");
 
-        var sourceSegment = sourceItinerary.Segments.Single();
-        var targetSegment = targetItinerary.Segments.Single();
-
-        var originalProposal = sourceItinerary.SubmitProposal(
-            sourceSegment.Id,
-            "owner",
-            "Original title",
-            "Original description",
-            43,
-            11).Value!;
-
-        repository.Items.Add(sourceItinerary);
-        repository.Items.Add(targetItinerary);
-
-        var request = new SubmitExperienceProposalRequest(
-            "Copied title",
-            "Copied description",
-            43,
-            11,
-            "Free",
-            null,
-            60,
-            new List<ExperienceTimeSlotRequest?>
-            {
-                new(
-                    "Tuesday",
-                    new TimeOnly(9, 0),
-                    new TimeOnly(11, 0)),
-                new(
-                    "Tuesday",
-                    new TimeOnly(10, 0),
-                    new TimeOnly(12, 0))
-            });
-
-        // Act
-        var result = await service.CopyProposalAsync(
-            sourceItinerary.Id,
-            originalProposal.Id,
-            targetItinerary.Id,
-            targetSegment.Id,
-            request,
-            "owner");
-
-        // Assert
-        result.IsFailure.Should().BeTrue();
-        targetItinerary.Proposals.Should().BeEmpty();
-        repository.SaveCount.Should().Be(0);
+        result.Errors.Should().Contain("The specified segment does not belong to this itinerary.");
+        _target.Proposals.Should().BeEmpty();
+        _repository.SaveCount.Should().Be(0);
     }
 
     [Fact]
-    public async Task AC03_ValidCopyIsSavedAsNewPendingProposalWithoutChangingOriginal()
+    public async Task AC05_ClosedTarget_ShouldRejectCopy()
     {
-        // Arrange
-        var (service, repository, sourceItinerary, targetItinerary) =
-            CreateSetup();
+        _target.CloseParticipation("editor");
+        var result = await _service.CopyProposalAsync(_source.Id, _original.Id,
+            _target.Id, TargetSegmentId, new(), "owner");
 
-        var sourceSegment = sourceItinerary.Segments.Single();
-        var targetSegment = targetItinerary.Segments.Single();
+        result.Errors.Should().Contain(ClosedParticipationState.ClosedProposalRejectionMessage);
+        _target.Proposals.Should().BeEmpty();
+        _repository.SaveCount.Should().Be(0);
+    }
 
-        var originalProposal = sourceItinerary.SubmitProposal(
-            sourceSegment.Id,
-            "owner",
-            "Original museum tour",
-            "Original museum description",
-            43,
-            11).Value!;
+    [Fact]
+    public async Task AC06_CopyShouldKeepSourceAndTimestampButRemainIndependent()
+    {
+        var before = DateTime.UtcNow;
+        var result = await _service.CopyProposalAsync(_source.Id, _original.Id,
+            _target.Id, TargetSegmentId, new(), "owner");
 
-        var originalId = originalProposal.Id;
-        var originalTitle = originalProposal.Title;
-        var originalDescription = originalProposal.Description;
-        var originalLatitude = originalProposal.Latitude;
-        var originalLongitude = originalProposal.Longitude;
-        var originalStatus = originalProposal.Status;
-
-        repository.Items.Add(sourceItinerary);
-        repository.Items.Add(targetItinerary);
-
-        var request = new SubmitExperienceProposalRequest(
-            "Copied museum tour",
-            "Updated museum description",
-            45.4642,
-            9.1900,
-            "Paid",
-            25m,
-            90);
-
-        // Act
-        var result = await service.CopyProposalAsync(
-            sourceItinerary.Id,
-            originalProposal.Id,
-            targetItinerary.Id,
-            targetSegment.Id,
-            request,
-            "owner");
-
-        // Assert
         result.IsSuccess.Should().BeTrue();
-
-        var copiedProposal = targetItinerary.Proposals.Single();
-
-        // The copy must be a new proposal.
-        copiedProposal.Id.Should().NotBe(originalId);
-
-        // The copy must belong to the authenticated operator.
-        copiedProposal.OperatorId.Should().Be("owner");
-
-        // The copy must belong to the selected itinerary and segment.
-        copiedProposal.ItineraryId.Should().Be(targetItinerary.Id);
-        copiedProposal.SegmentId.Should().Be(targetSegment.Id);
-
-        // The copy must contain the submitted data.
-        copiedProposal.Title.Should().Be("Copied museum tour");
-        copiedProposal.Description.Should().Be("Updated museum description");
-        copiedProposal.Latitude.Should().Be(45.4642);
-        copiedProposal.Longitude.Should().Be(9.1900);
-        copiedProposal.PricingType.ToString().Should().Be("Paid");
-        copiedProposal.Price.Should().Be(25m);
-        copiedProposal.DurationMinutes.Should().Be(90);
-
-        // The copy must be pending approval.
-        copiedProposal.Status.Should().Be(ProposalStatus.PendingApproval);
-
-        // The original proposal must remain unchanged.
-        originalProposal.Id.Should().Be(originalId);
-        originalProposal.Title.Should().Be(originalTitle);
-        originalProposal.Description.Should().Be(originalDescription);
-        originalProposal.Latitude.Should().Be(originalLatitude);
-        originalProposal.Longitude.Should().Be(originalLongitude);
-        originalProposal.Status.Should().Be(originalStatus);
-
-        // The repository must save the new proposal.
-        repository.SaveCount.Should().Be(1);
+        var copy = _target.Proposals.Single();
+        copy.SourceProposalId.Should().Be(_original.Id);
+        copy.CopiedAtUtc!.Value.Kind.Should().Be(DateTimeKind.Utc);
+        copy.CopiedAtUtc.Value.Should().BeOnOrAfter(before).And.BeOnOrBefore(DateTime.UtcNow);
+        copy.TimeSlots.Single().Id.Should().NotBe(_original.TimeSlots.Single().Id);
+        copy.UpdatePrice(ExperiencePricingType.Paid, 35m).IsSuccess.Should().BeTrue();
+        _original.Price.Should().Be(20m);
+        _original.TransitionTo(new WithdrawnProposalState());
+        copy.Status.Should().Be(ProposalStatus.PendingApproval);
+        copy.Price.Should().Be(35m);
     }
 
-    [Fact]
-    public async Task AC04_CopyToSameSegmentIsRejected()
+    private static Itinerary CreateOpenItinerary(string title)
     {
-        // Arrange
-        var (service, repository, sourceItinerary, _) =
-            CreateSetup();
-
-        var sourceSegment = sourceItinerary.Segments.Single();
-
-        var originalProposal = sourceItinerary.SubmitProposal(
-            sourceSegment.Id,
-            "owner",
-            "Original museum tour",
-            "Original museum description",
-            43,
-            11).Value!;
-
-        repository.Items.Add(sourceItinerary);
-
-        var request = new SubmitExperienceProposalRequest(
-            "Copied museum tour",
-            "Copied museum description",
-            45.4642,
-            9.1900,
-            "Paid",
-            25m,
-            90);
-
-        // Store original data to verify that it remains unchanged.
-        var originalId = originalProposal.Id;
-        var originalTitle = originalProposal.Title;
-        var originalStatus = originalProposal.Status;
-
-        // Act
-        var result = await service.CopyProposalAsync(
-            sourceItinerary.Id,
-            originalProposal.Id,
-            sourceItinerary.Id,
-            sourceSegment.Id,
-            request,
-            "owner");
-
-        // Assert
-        result.IsFailure.Should().BeTrue();
-
-        result.Errors.Should().Contain(
-            "A proposal cannot be copied to the same segment as the original proposal.");
-
-        // No new proposal must be created.
-        sourceItinerary.Proposals.Should().HaveCount(1);
-
-        // The original proposal must remain unchanged.
-        originalProposal.Id.Should().Be(originalId);
-        originalProposal.Title.Should().Be(originalTitle);
-        originalProposal.Status.Should().Be(originalStatus);
-
-        // No save operation must be performed.
-        repository.SaveCount.Should().Be(0);
-    }
-
-    [Fact]
-    public async Task AC05_CopyProposalNotOwnedByOperatorIsRejected()
-    {
-        // Arrange
-        var (service, repository, sourceItinerary, targetItinerary) =
-            CreateSetup();
-
-        var sourceSegment = sourceItinerary.Segments.Single();
-        var targetSegment = targetItinerary.Segments.Single();
-
-        var originalProposal = sourceItinerary.SubmitProposal(
-            sourceSegment.Id,
-            "another-owner",
-            "Original museum tour",
-            "Original museum description",
-            43,
-            11).Value!;
-
-        repository.Items.Add(sourceItinerary);
-        repository.Items.Add(targetItinerary);
-
-        var request = new SubmitExperienceProposalRequest(
-            "Copied museum tour",
-            "Copied museum description",
-            45.4642,
-            9.1900,
-            "Paid",
-            25m,
-            90);
-
-        // Act
-        var result = await service.CopyProposalAsync(
-            sourceItinerary.Id,
-            originalProposal.Id,
-            targetItinerary.Id,
-            targetSegment.Id,
-            request,
-            "owner");
-
-        // Assert
-        result.IsFailure.Should().BeTrue();
-
-        result.Errors.Should().Contain(
-            "Only the proposal owner can copy it.");
-
-        targetItinerary.Proposals.Should().BeEmpty();
-
-        sourceItinerary.Proposals.Should().ContainSingle()
-            .Which.Id.Should().Be(originalProposal.Id);
-
-        repository.SaveCount.Should().Be(0);
-    }
-
-    [Fact]
-    public async Task AC05_CopyToNonExistingSegmentIsRejected()
-    {
-        // Arrange
-        var (service, repository, sourceItinerary, targetItinerary) =
-            CreateSetup();
-
-        var sourceSegment = sourceItinerary.Segments.Single();
-
-        var originalProposal = sourceItinerary.SubmitProposal(
-            sourceSegment.Id,
-            "owner",
-            "Original museum tour",
-            "Original museum description",
-            43,
-            11).Value!;
-
-        repository.Items.Add(sourceItinerary);
-        repository.Items.Add(targetItinerary);
-
-        var nonExistingSegmentId = Guid.NewGuid();
-
-        var request = new SubmitExperienceProposalRequest(
-            "Copied museum tour",
-            "Copied museum description",
-            45.4642,
-            9.1900,
-            "Paid",
-            25m,
-            90);
-
-        // Act
-        var result = await service.CopyProposalAsync(
-            sourceItinerary.Id,
-            originalProposal.Id,
-            targetItinerary.Id,
-            nonExistingSegmentId,
-            request,
-            "owner");
-
-        // Assert
-        result.IsFailure.Should().BeTrue();
-
-        result.Errors.Should().Contain(
-            "The specified segment does not belong to this itinerary.");
-
-        targetItinerary.Proposals.Should().BeEmpty();
-
-        sourceItinerary.Proposals.Should().ContainSingle()
-            .Which.Id.Should().Be(originalProposal.Id);
-
-        repository.SaveCount.Should().Be(0);
-    }
-
-    [Fact]
-    public async Task AC05_CopyToClosedItineraryIsRejected()
-    {
-        // Arrange
-        var (service, repository, sourceItinerary, targetItinerary) =
-            CreateSetup();
-
-        var sourceSegment = sourceItinerary.Segments.Single();
-        var targetSegment = targetItinerary.Segments.Single();
-
-        var originalProposal = sourceItinerary.SubmitProposal(
-            sourceSegment.Id,
-            "owner",
-            "Original museum tour",
-            "Original museum description",
-            43,
-            11).Value!;
-
-        // Close participation on the target itinerary.
-        var closeResult = targetItinerary.CloseParticipation("target-editor");
-        closeResult.IsSuccess.Should().BeTrue();
-
-        repository.Items.Add(sourceItinerary);
-        repository.Items.Add(targetItinerary);
-
-        var request = new SubmitExperienceProposalRequest(
-            "Copied museum tour",
-            "Copied museum description",
-            45.4642,
-            9.1900,
-            "Paid",
-            25m,
-            90);
-
-        // Act
-        var result = await service.CopyProposalAsync(
-            sourceItinerary.Id,
-            originalProposal.Id,
-            targetItinerary.Id,
-            targetSegment.Id,
-            request,
-            "owner");
-
-        // Assert
-        result.IsFailure.Should().BeTrue();
-
-        targetItinerary.Proposals.Should().BeEmpty();
-
-        sourceItinerary.Proposals.Should().ContainSingle()
-            .Which.Id.Should().Be(originalProposal.Id);
-
-        repository.SaveCount.Should().Be(0);
-    }
-
-    // AC06:
-    // La copia deve mantenere un riferimento alla proposta originale
-    // e registrare la data e l'ora in cui è stata effettuata.
-    [Fact]
-    public async Task AC06_CopyPreservesOriginalReferenceAndCopyTimestamp()
-    {
-        // Arrange
-        var (service, repository, sourceItinerary, targetItinerary) =
-            CreateSetup();
-
-        var sourceSegment = sourceItinerary.Segments.Single();
-        var targetSegment = targetItinerary.Segments.Single();
-
-        var originalProposal = sourceItinerary.SubmitProposal(
-            sourceSegment.Id,
-            "owner",
-            "Original museum tour",
-            "Original museum description",
-            43,
-            11).Value!;
-
-        var originalId = originalProposal.Id;
-        var originalStatus = originalProposal.Status;
-        var originalTitle = originalProposal.Title;
-
-        repository.Items.Add(sourceItinerary);
-        repository.Items.Add(targetItinerary);
-
-        var request = new SubmitExperienceProposalRequest(
-            "Copied museum tour",
-            "Copied museum description",
-            45.4642,
-            9.1900,
-            "Paid",
-            25m,
-            90);
-
-        // Act
-        var result = await service.CopyProposalAsync(
-            sourceItinerary.Id,
-            originalProposal.Id,
-            targetItinerary.Id,
-            targetSegment.Id,
-            request,
-            "owner");
-
-        // Assert
-        result.IsSuccess.Should().BeTrue();
-
-        var copiedProposal = targetItinerary.Proposals.Single();
-
-        // La copia deve essere una nuova entità, distinta dall'originale.
-        copiedProposal.Id.Should().NotBe(originalProposal.Id);
-
-        // Deve essere conservato il riferimento alla proposta sorgente.
-        copiedProposal.SourceProposalId.Should().Be(originalId);
-
-        // Deve essere registrato il momento della copia.
-        copiedProposal.CopiedAtUtc.Should().NotBeNull();
-        copiedProposal.CopiedAtUtc!.Value.Kind.Should().Be(DateTimeKind.Utc);
-
-        // La copia non deve modificare la proposta originale.
-        originalProposal.Id.Should().Be(originalId);
-        originalProposal.Title.Should().Be(originalTitle);
-        originalProposal.Status.Should().Be(originalStatus);
-
-        repository.SaveCount.Should().Be(1);
-    }
-
-    // AC06:
-    // La copia e l'originale devono essere indipendenti.
-    // Una modifica ai dati o alle fasce orarie della copia
-    // non deve modificare quelli della proposta originale.
-    [Fact]
-    public async Task AC06_CopiedProposalHasIndependentDataAndTimeSlots()
-    {
-        // Arrange
-        var (service, repository, sourceItinerary, targetItinerary) =
-            CreateSetup();
-
-        var sourceSegment = sourceItinerary.Segments.Single();
-        var targetSegment = targetItinerary.Segments.Single();
-
-        var originalProposal = sourceItinerary.SubmitProposal(
-            sourceSegment.Id,
-            "owner",
-            "Original museum tour",
-            "Original museum description",
-            43,
-            11,
-            ExperiencePricingType.Paid,
-            20m,
-            60,
-            timeSlots: new[]
-            {
-                ExperienceTimeSlot.Create(
-                    "Tuesday",
-                    new TimeOnly(9, 0),
-                    new TimeOnly(11, 0)).Value!
-            }).Value!;
-
-        var originalSlot = originalProposal.TimeSlots.Single();
-        var originalSlotId = originalSlot.Id;
-
-        repository.Items.Add(sourceItinerary);
-        repository.Items.Add(targetItinerary);
-
-        var request = new SubmitExperienceProposalRequest(
-            "Copied museum tour",
-            "Copied museum description",
-            45.4642,
-            9.1900,
-            "Paid",
-            25m,
-            90,
-            new List<ExperienceTimeSlotRequest?>
-            {
-                new(
-                    "Wednesday",
-                    new TimeOnly(14, 0),
-                    new TimeOnly(16, 0))
-            });
-
-        // Act
-        var result = await service.CopyProposalAsync(
-            sourceItinerary.Id,
-            originalProposal.Id,
-            targetItinerary.Id,
-            targetSegment.Id,
-            request,
-            "owner");
-
-        // Assert
-        result.IsSuccess.Should().BeTrue();
-
-        var copiedProposal = targetItinerary.Proposals.Single();
-        var copiedSlot = copiedProposal.TimeSlots.Single();
-
-        // La copia deve avere un ID diverso dall'originale.
-        copiedProposal.Id.Should().NotBe(originalProposal.Id);
-
-        // Anche la fascia oraria deve essere una nuova entità,
-        // con un ID diverso da quello della fascia originale.
-        copiedSlot.Id.Should().NotBe(originalSlotId);
-
-        // La fascia oraria della copia deve contenere i dati inviati.
-        copiedSlot.Day.Should().Be(DayOfWeek.Wednesday);
-        copiedSlot.StartTime.Should().Be(new TimeOnly(14, 0));
-        copiedSlot.EndTime.Should().Be(new TimeOnly(16, 0));
-
-        // I dati della proposta originale devono restare invariati.
-        originalProposal.Title.Should().Be("Original museum tour");
-        originalProposal.Description.Should().Be("Original museum description");
-        originalProposal.Latitude.Should().Be(43);
-        originalProposal.Longitude.Should().Be(11);
-        originalProposal.Price.Should().Be(20m);
-        originalProposal.DurationMinutes.Should().Be(60);
-
-        // Anche la fascia oraria originale deve restare invariata.
-        originalProposal.TimeSlots.Should().ContainSingle();
-
-        var unchangedOriginalSlot = originalProposal.TimeSlots.Single();
-
-        unchangedOriginalSlot.Id.Should().Be(originalSlotId);
-        unchangedOriginalSlot.Day.Should().Be(DayOfWeek.Tuesday);
-        unchangedOriginalSlot.StartTime.Should().Be(new TimeOnly(9, 0));
-        unchangedOriginalSlot.EndTime.Should().Be(new TimeOnly(11, 0));
-
-        repository.SaveCount.Should().Be(1);
-    }
-
-    private static (
-        ItineraryService,
-        InMemoryItineraryRepository,
-        Itinerary,
-        Itinerary) CreateSetup()
-    {
-        var repository = new InMemoryItineraryRepository();
-
-        var sourceItinerary = CreateOpenItinerary(
-            "Source itinerary",
-            "source-editor");
-
-        var targetItinerary = CreateOpenItinerary(
-            "Target itinerary",
-            "target-editor");
-
-        return (
-            new ItineraryService(repository),
-            repository,
-            sourceItinerary,
-            targetItinerary);
-    }
-
-    private static Itinerary CreateOpenItinerary(
-        string title,
-        string editorId)
-    {
-        var itinerary = Itinerary.CreateDraft(
-            title,
-            "Nature",
-            "Route",
-            "Italy",
-            editorId).Value!;
-
+        var itinerary = Itinerary.CreateDraft(title, "Nature", "Route", "Italy", "editor").Value!;
         itinerary.AddStop("First", "Start", 41, 12);
-        itinerary.AddStop("Second", "End", 42, 13);
-
+        itinerary.AddStop("Second", "Middle", 42, 13);
+        itinerary.AddStop("Third", "End", 43, 14);
         itinerary.Publish();
-        itinerary.OpenParticipation(editorId);
-
+        itinerary.OpenParticipation("editor");
         return itinerary;
     }
 }
