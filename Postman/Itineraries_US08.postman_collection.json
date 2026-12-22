@@ -1,0 +1,951 @@
+{
+  "info": {
+    "name": "Project-SPM - US08 Copy Experience Proposals",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5207"
+    },
+    {
+      "key": "editorId",
+      "value": "editor-us08"
+    },
+    {
+      "key": "operatorId",
+      "value": "operator-winery-01"
+    },
+    {
+      "key": "itineraryId",
+      "value": ""
+    },
+    {
+      "key": "segment1Id",
+      "value": ""
+    },
+    {
+      "key": "segment2Id",
+      "value": ""
+    },
+    {
+      "key": "proposalId",
+      "value": ""
+    },
+    {
+      "key": "targetItineraryId",
+      "value": ""
+    },
+    {
+      "key": "targetSegmentId",
+      "value": ""
+    },
+    {
+      "key": "copyId",
+      "value": ""
+    },
+    {
+      "key": "originalData",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Create Draft Itinerary (Setup)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Editor-Id",
+            "value": "{{editorId}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Val d'Orcia Wine & Abbeys\",\n  \"theme\": \"Food & Heritage\",\n  \"description\": \"Scenic route across Renaissance towns, vineyards and Romanesque abbeys.\",\n  \"geographicalArea\": \"Val d'Orcia, Tuscany\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status code is 201 Created\", function () {",
+              "    pm.response.to.have.status(201);",
+              "});",
+              "var jsonData = pm.response.json();",
+              "pm.test(\"Draft created with Closed participation\", function () {",
+              "    pm.expect(jsonData.status).to.eql(\"Draft\");",
+              "    pm.expect(jsonData.participationStatus).to.eql(\"Closed\");",
+              "});",
+              "pm.collectionVariables.set(\"itineraryId\", jsonData.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Add Fixed Stop 1 (Setup)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Editor-Id",
+            "value": "{{editorId}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/stops",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Pienza\",\n  \"description\": \"Renaissance ideal city square\",\n  \"latitude\": 43.0768,\n  \"longitude\": 11.6787\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status code is 201 Created\", function () {",
+              "    pm.response.to.have.status(201);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Add Fixed Stop 2 (Setup)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Editor-Id",
+            "value": "{{editorId}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/stops",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"San Quirico d'Orcia\",\n  \"description\": \"Historic village along Via Francigena\",\n  \"latitude\": 43.0583,\n  \"longitude\": 11.6033\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status code is 201 Created\", function () {",
+              "    pm.response.to.have.status(201);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Add Fixed Stop 3 (Setup)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Editor-Id",
+            "value": "{{editorId}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/stops",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Sant'Antimo Abbey\",\n  \"description\": \"Romanesque Benedictine abbey\",\n  \"latitude\": 42.9994,\n  \"longitude\": 11.5156\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status code is 201 Created\", function () {",
+              "    pm.response.to.have.status(201);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Publish Itinerary (Prerequisite - Initially Closed)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Editor-Id",
+            "value": "{{editorId}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/publish"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status code is 200 OK\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "var jsonData = pm.response.json();",
+              "pm.test(\"Itinerary is Published and participation remains Closed\", function () {",
+              "    pm.expect(jsonData.status).to.eql(\"Published\");",
+              "    pm.expect(jsonData.participationStatus).to.eql(\"Closed\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Read Detailed Route Segments (Setup)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/segments/details"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status code is 200 OK\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "var segments = pm.response.json();",
+              "pm.test(\"Returns 2 ordered route segments\", function () {",
+              "    pm.expect(segments).to.be.an(\"array\").with.lengthOf(2);",
+              "    pm.expect(segments[0].position).to.eql(1);",
+              "    pm.expect(segments[1].position).to.eql(2);",
+              "});",
+              "pm.collectionVariables.set(\"segment1Id\", segments[0].id);",
+              "pm.collectionVariables.set(\"segment2Id\", segments[1].id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Open Participation on Published Itinerary (Setup)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Editor-Id",
+            "value": "{{editorId}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/participation/open"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status code is 200 OK\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "var jsonData = pm.response.json();",
+              "pm.test(\"Participation is Open and itinerary remains Published\", function () {",
+              "    pm.expect(jsonData.participationStatus).to.eql(\"Open\");",
+              "    pm.expect(jsonData.canAcceptProposals).to.eql(true);",
+              "    pm.expect(jsonData.itineraryStatus).to.eql(\"Published\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "8. Submit paid proposal with weekly slots (Setup)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/segments/{{segment1Id}}/proposals",
+        "header": [
+          {
+            "key": "X-Operator-Id",
+            "value": "{{operatorId}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Orcia Winery Cellar Tasting\",\n  \"description\": \"Guided tasting of local wines and pecorino cheese\",\n  \"latitude\": 43.065,\n  \"longitude\": 11.64,\n  \"pricingType\": \"Paid\",\n  \"price\": 35.0,\n  \"durationMinutes\": 90,\n  \"timeSlots\": [\n    {\n      \"day\": \"Monday\",\n      \"startTime\": \"09:00:00\",\n      \"endTime\": \"12:00:00\"\n    },\n    {\n      \"day\": \"Friday\",\n      \"startTime\": \"09:00:00\",\n      \"endTime\": \"12:00:00\"\n    }\n  ]\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "const proposalData = pm.response.json();",
+              "pm.collectionVariables.set(\"proposalId\", proposalData.id);",
+              "pm.test(\"Pending proposal with schedule\", () => {",
+              "    pm.expect(proposalData.status).to.eql(\"PendingApproval\");",
+              "    pm.expect(proposalData.operatorId).to.eql(pm.collectionVariables.get(\"operatorId\"));",
+              "    pm.expect(proposalData.timeSlots).to.have.lengthOf(2);",
+              "    pm.expect(proposalData.durationMinutes).to.eql(90);",
+              "    pm.expect(proposalData.price).to.eql(35);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "9. Target: Create Draft Itinerary (Setup)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Editor-Id",
+            "value": "{{editorId}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Val d'Orcia Vineyards\",\n  \"theme\": \"Food & Heritage\",\n  \"description\": \"Scenic route across Renaissance towns, vineyards and Romanesque abbeys.\",\n  \"geographicalArea\": \"Val d'Orcia, Tuscany\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status code is 201 Created\", function () {",
+              "    pm.response.to.have.status(201);",
+              "});",
+              "var jsonData = pm.response.json();",
+              "pm.test(\"Draft created with Closed participation\", function () {",
+              "    pm.expect(jsonData.status).to.eql(\"Draft\");",
+              "    pm.expect(jsonData.participationStatus).to.eql(\"Closed\");",
+              "});",
+              "pm.collectionVariables.set(\"targetItineraryId\", jsonData.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10. Target: Add Fixed Stop 1 (Setup)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Editor-Id",
+            "value": "{{editorId}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{targetItineraryId}}/stops",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Pienza\",\n  \"description\": \"Renaissance ideal city square\",\n  \"latitude\": 43.0768,\n  \"longitude\": 11.6787\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status code is 201 Created\", function () {",
+              "    pm.response.to.have.status(201);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11. Target: Add Fixed Stop 2 (Setup)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Editor-Id",
+            "value": "{{editorId}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{targetItineraryId}}/stops",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"San Quirico d'Orcia\",\n  \"description\": \"Historic village along Via Francigena\",\n  \"latitude\": 43.0583,\n  \"longitude\": 11.6033\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status code is 201 Created\", function () {",
+              "    pm.response.to.have.status(201);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "12. Target: Publish Itinerary (Prerequisite - Initially Closed)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Editor-Id",
+            "value": "{{editorId}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{targetItineraryId}}/publish"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status code is 200 OK\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "var jsonData = pm.response.json();",
+              "pm.test(\"Itinerary is Published and participation remains Closed\", function () {",
+              "    pm.expect(jsonData.status).to.eql(\"Published\");",
+              "    pm.expect(jsonData.participationStatus).to.eql(\"Closed\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "13. Target: Open Participation on Published Itinerary (Setup)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Editor-Id",
+            "value": "{{editorId}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{targetItineraryId}}/participation/open"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status code is 200 OK\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "var jsonData = pm.response.json();",
+              "pm.test(\"Participation is Open and itinerary remains Published\", function () {",
+              "    pm.expect(jsonData.participationStatus).to.eql(\"Open\");",
+              "    pm.expect(jsonData.canAcceptProposals).to.eql(true);",
+              "    pm.expect(jsonData.itineraryStatus).to.eql(\"Published\");",
+              "});",
+              "pm.collectionVariables.set(\"targetSegmentId\", jsonData.segments[0].id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposalId}}/copy",
+        "header": [
+          {
+            "key": "X-Operator-Id",
+            "value": "{{operatorId}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const proposalData = pm.response.json();",
+              "pm.test(\"Preview includes the original schedule and price\", () => {",
+              "    pm.expect(proposalData.timeSlots).to.have.lengthOf(2);",
+              "    pm.expect(proposalData.durationMinutes).to.eql(90);",
+              "    pm.expect(proposalData.price).to.eql(35);",
+              "});",
+              "pm.collectionVariables.set(\"originalData\", JSON.stringify(proposalData));"
+            ]
+          }
+        }
+      ],
+      "name": "14. Preview original proposal (AC02)"
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposalId}}/copy/{{itineraryId}}/segments/{{segment2Id}}",
+        "header": [
+          {
+            "key": "X-Operator-Id",
+            "value": "{{operatorId}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "const proposalData = pm.response.json();",
+              "const original = JSON.parse(pm.collectionVariables.get(\"originalData\"));",
+              "pm.test(\"Copy keeps all unedited fields\", () => {",
+              "    pm.expect(proposalData.timeSlots).to.have.deep.members(original.timeSlots);",
+              "    delete original.timeSlots;",
+              "    Object.keys(original).forEach(key => pm.expect(proposalData[key]).to.eql(original[key]));",
+              "});",
+              "pm.test(\"New pending proposal linked to the source and destination\", () => {",
+              "    pm.expect(proposalData.id).not.to.eql(pm.collectionVariables.get(\"proposalId\"));",
+              "    pm.expect(proposalData.sourceProposalId).to.eql(pm.collectionVariables.get(\"proposalId\"));",
+              "    pm.expect(Date.parse(proposalData.copiedAtUtc)).not.to.be.NaN;",
+              "    pm.expect(proposalData.status).to.eql(\"PendingApproval\");",
+              "    pm.expect(proposalData.operatorId).to.eql(pm.collectionVariables.get(\"operatorId\"));",
+              "    pm.expect(proposalData.itineraryId).to.eql(pm.collectionVariables.get(\"itineraryId\"));",
+              "    pm.expect(proposalData.segmentId).to.eql(pm.collectionVariables.get(\"segment2Id\"));",
+              "});"
+            ]
+          }
+        }
+      ],
+      "name": "15. Copy unchanged to another segment (AC01–AC03, AC06)"
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposalId}}/copy/{{targetItineraryId}}/segments/{{targetSegmentId}}",
+        "header": [
+          {
+            "key": "X-Operator-Id",
+            "value": "{{operatorId}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Evening Winery Tasting\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "const proposalData = pm.response.json();",
+              "const original = JSON.parse(pm.collectionVariables.get(\"originalData\"));",
+              "original.title = \"Evening Winery Tasting\";",
+              "pm.test(\"Copy keeps all unedited fields\", () => {",
+              "    pm.expect(proposalData.timeSlots).to.have.deep.members(original.timeSlots);",
+              "    delete original.timeSlots;",
+              "    Object.keys(original).forEach(key => pm.expect(proposalData[key]).to.eql(original[key]));",
+              "});",
+              "pm.test(\"New pending proposal linked to the source and destination\", () => {",
+              "    pm.expect(proposalData.id).not.to.eql(pm.collectionVariables.get(\"proposalId\"));",
+              "    pm.expect(proposalData.sourceProposalId).to.eql(pm.collectionVariables.get(\"proposalId\"));",
+              "    pm.expect(Date.parse(proposalData.copiedAtUtc)).not.to.be.NaN;",
+              "    pm.expect(proposalData.status).to.eql(\"PendingApproval\");",
+              "    pm.expect(proposalData.operatorId).to.eql(pm.collectionVariables.get(\"operatorId\"));",
+              "    pm.expect(proposalData.itineraryId).to.eql(pm.collectionVariables.get(\"targetItineraryId\"));",
+              "    pm.expect(proposalData.segmentId).to.eql(pm.collectionVariables.get(\"targetSegmentId\"));",
+              "});",
+              "pm.collectionVariables.set(\"copyId\", proposalData.id);"
+            ]
+          }
+        }
+      ],
+      "name": "16. Copy to another itinerary with a new title (AC01–AC03, AC06)"
+    },
+    {
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/api/itineraries/{{targetItineraryId}}/proposals/{{copyId}}/price",
+        "header": [
+          {
+            "key": "X-Operator-Id",
+            "value": "{{operatorId}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"pricingType\": \"Paid\",\n  \"price\": 40\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const proposalData = pm.response.json();",
+              "pm.test(\"Copy price changed\", () => pm.expect(proposalData.price).to.eql(40));"
+            ]
+          }
+        }
+      ],
+      "name": "17. Change the copy price (AC06)"
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposalId}}/copy",
+        "header": [
+          {
+            "key": "X-Operator-Id",
+            "value": "{{operatorId}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const proposalData = pm.response.json();",
+              "const original = JSON.parse(pm.collectionVariables.get(\"originalData\"));",
+              "pm.test(\"Original fields are unchanged\", () => {",
+              "    pm.expect(proposalData.timeSlots).to.have.deep.members(original.timeSlots);",
+              "    delete original.timeSlots;",
+              "    Object.keys(original).forEach(key => pm.expect(proposalData[key]).to.eql(original[key]));",
+              "});"
+            ]
+          }
+        }
+      ],
+      "name": "18. Verify the original is unchanged (AC03, AC06)"
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposalId}}/copy/{{targetItineraryId}}/segments/{{targetSegmentId}}",
+        "header": [
+          {
+            "key": "X-Operator-Id",
+            "value": "{{operatorId}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"price\": -1\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+              "const proposalData = pm.response.json();",
+              "pm.test(\"Explains the rejection\", () => pm.expect(proposalData.errors.join(\" \")).to.include(\"positive numeric price\"));"
+            ]
+          }
+        }
+      ],
+      "name": "19. Reject negative price (AC02)"
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposalId}}/copy/{{targetItineraryId}}/segments/{{targetSegmentId}}",
+        "header": [
+          {
+            "key": "X-Operator-Id",
+            "value": "{{operatorId}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"timeSlots\": [\n    {\n      \"day\": \"Monday\",\n      \"startTime\": \"09:00\",\n      \"endTime\": \"11:00\"\n    },\n    {\n      \"day\": \"Monday\",\n      \"startTime\": \"10:00\",\n      \"endTime\": \"12:00\"\n    }\n  ]\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+              "const proposalData = pm.response.json();",
+              "pm.test(\"Explains the rejection\", () => pm.expect(proposalData.errors.join(\" \")).to.include(\"overlap\"));"
+            ]
+          }
+        }
+      ],
+      "name": "20. Reject overlapping slots (AC02)"
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposalId}}/copy/{{itineraryId}}/segments/{{segment1Id}}",
+        "header": [
+          {
+            "key": "X-Operator-Id",
+            "value": "{{operatorId}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+              "const proposalData = pm.response.json();",
+              "pm.test(\"Explains the rejection\", () => pm.expect(proposalData.errors.join(\" \")).to.include(\"same segment\"));"
+            ]
+          }
+        }
+      ],
+      "name": "21. Reject the original segment (AC04)"
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposalId}}/copy/{{targetItineraryId}}/segments/{{targetSegmentId}}",
+        "header": [
+          {
+            "key": "X-Operator-Id",
+            "value": "operator-other"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+            ]
+          }
+        }
+      ],
+      "name": "22. Reject another operator (AC05)"
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposalId}}/copy/{{targetItineraryId}}/segments/{{targetSegmentId}}",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+            ]
+          }
+        }
+      ],
+      "name": "23. Reject missing operator identity (AC05)"
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposalId}}/copy/{{itineraryId}}/segments/00000000-0000-0000-0000-000000000000",
+        "header": [
+          {
+            "key": "X-Operator-Id",
+            "value": "{{operatorId}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+              "const proposalData = pm.response.json();",
+              "pm.test(\"Explains the rejection\", () => pm.expect(proposalData.errors.join(\" \")).to.include(\"does not belong\"));"
+            ]
+          }
+        }
+      ],
+      "name": "24. Reject a missing segment (AC05)"
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/itineraries/{{targetItineraryId}}/participation/close",
+        "header": [
+          {
+            "key": "X-Editor-Id",
+            "value": "{{editorId}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const proposalData = pm.response.json();",
+              "pm.test(\"Participation closed\", () => pm.expect(proposalData.participationStatus).to.eql(\"Closed\"));"
+            ]
+          }
+        }
+      ],
+      "name": "25. Close target participation (Setup)"
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposalId}}/copy/{{targetItineraryId}}/segments/{{targetSegmentId}}",
+        "header": [
+          {
+            "key": "X-Operator-Id",
+            "value": "{{operatorId}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+              "const proposalData = pm.response.json();",
+              "pm.test(\"Explains the rejection\", () => pm.expect(proposalData.errors.join(\" \")).to.include(\"is closed\"));"
+            ]
+          }
+        }
+      ],
+      "name": "26. Reject a closed destination (AC05)"
+    }
+  ]
+}
