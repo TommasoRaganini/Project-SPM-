@@ -1,0 +1,15 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/{{itineraryId}}/packages/{{packageId}}"
+method: DELETE
+headers:
+  X-Operator-Id: "{{operatorId}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 200 OK", () => pm.response.to.have.status(200));
+      pm.test("Soft-deleted as Withdrawn", () => {
+        pm.expect(pm.response.json().isWithdrawn).to.eql(true);
+        pm.expect(pm.response.json().status).to.eql("Withdrawn");
+      });
+    language: text/javascript
+order: 18000

@@ -1,0 +1,20 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposalId}}/copy/{{targetItineraryId}}/segments/{{targetSegmentId}}"
+method: POST
+headers:
+  X-Operator-Id: "{{operatorId}}"
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "price": -1
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 400", () => pm.response.to.have.status(400));
+      const proposalData = pm.response.json();
+      pm.test("Explains the rejection", () => pm.expect(proposalData.errors.join(" ")).to.include("positive numeric price"));
+    language: text/javascript
+order: 19000

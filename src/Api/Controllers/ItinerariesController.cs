@@ -604,6 +604,36 @@ public class ItinerariesController : ControllerBase
     }
 
     /// <summary>
+    /// Approves a PendingApproval experience proposal as the responsible editor (US19 prerequisite for US09).
+    /// </summary>
+    [HttpPost("{id:guid}/proposals/{proposalId:guid}/approve")]
+    [ProducesResponseType(typeof(ExperienceProposalResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> ApproveProposal(
+        [FromRoute] Guid id,
+        [FromRoute] Guid proposalId,
+        [FromHeader(Name = "X-Editor-Id")] string? editorId,
+        CancellationToken cancellationToken)
+    {
+        var result = await _itineraryService.ApproveProposalAsync(
+            id, proposalId, editorId ?? string.Empty, cancellationToken);
+
+        if (result.IsSuccess)
+            return Ok(result.Value);
+
+        var error = result.Errors.FirstOrDefault();
+        if (error is "Itinerary not found." or "Proposal not found.")
+            return NotFound(new { error });
+        if (error == "You are not authorized to moderate proposals for this itinerary.")
+            return StatusCode(StatusCodes.Status403Forbidden, new { error });
+
+        return BadRequest(new { errors = result.Errors });
+    }
+
+    /// <summary>
     /// US08 AC02: Return the editable fields of the owner's proposal before copying it.
     /// </summary>
     [HttpGet("{sourceItineraryId:guid}/proposals/{proposalId:guid}/copy")]

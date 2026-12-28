@@ -623,9 +623,43 @@ public class ItineraryService : IItineraryService
         if (!string.Equals(proposal.OperatorId, authenticatedOperatorId.Trim(), StringComparison.Ordinal))
             return Result<ExperienceProposalResponse>.Failure("Only the proposal owner can change its price.");
 
+        var wasApproved = proposal.Status == ProposalStatus.Approved;
         var result = proposal.UpdatePrice(ParsePricingType(request.PricingType), request.Price);
         if (result.IsFailure)
             return Result<ExperienceProposalResponse>.Failure(result.Errors);
+
+        if (wasApproved && proposal.Status == ProposalStatus.PendingApproval)
+        {
+            itinerary!.MarkPackagesRequiringUpdateForProposal(
+                proposal.Id,
+                $"Included experience '{proposal.Title}' returned to PendingApproval. The package must be updated and re-approved before it can be selected again.");
+        }
+
+        await _repository.SaveChangesAsync(cancellationToken);
+        return Result<ExperienceProposalResponse>.Success(ExperienceProposalResponse.FromEntity(proposal));
+    }
+
+    public async Task<Result<ExperienceProposalResponse>> ApproveProposalAsync(
+        Guid itineraryId,
+        Guid proposalId,
+        string authenticatedEditorId,
+        CancellationToken cancellationToken = default)
+    {
+        var itinerary = await _repository.GetByIdAsync(itineraryId, cancellationToken);
+        if (itinerary == null)
+            return Result<ExperienceProposalResponse>.Failure("Itinerary not found.");
+
+        if (!IsAuthorizedEditor(itinerary, authenticatedEditorId))
+            return Result<ExperienceProposalResponse>.Failure(
+                "You are not authorized to moderate proposals for this itinerary.");
+
+        var proposal = itinerary.Proposals.SingleOrDefault(p => p.Id == proposalId);
+        if (proposal == null)
+            return Result<ExperienceProposalResponse>.Failure("Proposal not found.");
+
+        var approveResult = proposal.Approve();
+        if (approveResult.IsFailure)
+            return Result<ExperienceProposalResponse>.Failure(approveResult.Errors);
 
         await _repository.SaveChangesAsync(cancellationToken);
         return Result<ExperienceProposalResponse>.Success(ExperienceProposalResponse.FromEntity(proposal));

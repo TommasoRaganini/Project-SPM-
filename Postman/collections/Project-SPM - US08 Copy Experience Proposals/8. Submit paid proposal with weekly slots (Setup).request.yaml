@@ -1,0 +1,45 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/{{itineraryId}}/segments/{{segment1Id}}/proposals"
+method: POST
+headers:
+  X-Operator-Id: "{{operatorId}}"
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "title": "Orcia Winery Cellar Tasting",
+      "description": "Guided tasting of local wines and pecorino cheese",
+      "latitude": 43.065,
+      "longitude": 11.64,
+      "pricingType": "Paid",
+      "price": 35.0,
+      "durationMinutes": 90,
+      "timeSlots": [
+        {
+          "day": "Monday",
+          "startTime": "09:00:00",
+          "endTime": "12:00:00"
+        },
+        {
+          "day": "Friday",
+          "startTime": "09:00:00",
+          "endTime": "12:00:00"
+        }
+      ]
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 201", () => pm.response.to.have.status(201));
+      const proposalData = pm.response.json();
+      pm.collectionVariables.set("proposalId", proposalData.id);
+      pm.test("Pending proposal with schedule", () => {
+          pm.expect(proposalData.status).to.eql("PendingApproval");
+          pm.expect(proposalData.operatorId).to.eql(pm.collectionVariables.get("operatorId"));
+          pm.expect(proposalData.timeSlots).to.have.lengthOf(2);
+          pm.expect(proposalData.durationMinutes).to.eql(90);
+          pm.expect(proposalData.price).to.eql(35);
+      });
+    language: text/javascript
+order: 8000

@@ -1,0 +1,21 @@
+$kind: http-request
+name: "13. Target: Open Participation on Published Itinerary (Setup)"
+url: "{{baseUrl}}/api/itineraries/{{targetItineraryId}}/participation/open"
+method: POST
+headers:
+  X-Editor-Id: "{{editorId}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status code is 200 OK", function () {
+          pm.response.to.have.status(200);
+      });
+      var jsonData = pm.response.json();
+      pm.test("Participation is Open and itinerary remains Published", function () {
+          pm.expect(jsonData.participationStatus).to.eql("Open");
+          pm.expect(jsonData.canAcceptProposals).to.eql(true);
+          pm.expect(jsonData.itineraryStatus).to.eql("Published");
+      });
+      pm.collectionVariables.set("targetSegmentId", jsonData.segments[0].id);
+    language: text/javascript
+order: 13000

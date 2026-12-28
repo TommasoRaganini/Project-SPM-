@@ -30,8 +30,8 @@ ProjectSPM.slnx
 │   └── Api/                    # Presentation layer (ASP.NET Core REST API, Swagger/OpenAPI)
 │       └── Controllers/        # ItinerariesController
 ├── tests/
-│   ├── Domain.Tests/           # Unit and service test suite (163 automated tests)
-│   └── Api.IntegrationTests/   # ASP.NET Core + PostgreSQL HTTP integration test suite (9 tests)
+│   ├── Domain.Tests/           # Unit and service test suite (206 automated tests)
+│   └── Api.IntegrationTests/   # ASP.NET Core + PostgreSQL HTTP integration test suite (25 tests)
 └── Postman/
     ├── Itineraries_US01.postman_collection.json # Postman collection for US01
     ├── Itineraries_US02.postman_collection.json # Postman collection for US02
@@ -40,7 +40,8 @@ ProjectSPM.slnx
     ├── Itineraries_US05.postman_collection.json # Postman collection for US05
     ├── Itineraries_US06.postman_collection.json # Postman collection for US06
     ├── Itineraries_US07.postman_collection.json # Postman collection for US07
-    └── Itineraries_US08.postman_collection.json # Postman collection for US08
+    ├── Itineraries_US08.postman_collection.json # Postman collection for US08
+    └── Itineraries_US09.postman_collection.json # Postman collection for US09
 ```
 
 ### Key Patterns Applied
@@ -74,7 +75,7 @@ Execute the unit and domain tests:
 ```bash
 dotnet test ProjectSPM.sln
 ```
-*All 172 tests (163 unit/domain tests + 9 HTTP integration tests) will execute and validate the system.*
+*All 231 tests (206 unit/domain tests + 25 HTTP integration tests) will execute and validate the system.*
 
 ### 3. Launch the Backend API
 Start the ASP.NET Core Web API:
@@ -82,7 +83,7 @@ Start the ASP.NET Core Web API:
 dotnet run --project src/Api/Api.csproj --launch-profile "http"
 ```
 The API starts listening on **`http://localhost:5207`**.
-The database schema (`itineraries`, `itinerary_stops`, `itinerary_segments`, `itinerary_participation_history`, `experience_proposals`, and `experience_time_slots` tables) is migrated automatically on first run via `Migrate()`.
+The database schema (`itineraries`, `itinerary_stops`, `itinerary_segments`, `itinerary_participation_history`, `experience_proposals`, `experience_time_slots`, `experience_packages`, `experience_package_versions`, and `experience_package_version_items` tables) is migrated automatically on first run via `Migrate()`.
 
 ---
 
@@ -144,6 +145,10 @@ Collections located in the `Postman/` directory:
   1. **Setup**: Creates two published itineraries, opens participation and submits a paid proposal with weekly time slots.
   2. **Preview and Copy**: Copies the proposal to another segment of the same itinerary and edits the title when copying to the second itinerary (AC01–AC03).
   3. **Check Independence and Rejections**: Changes the copy's price, verifies the original is unchanged and tests invalid edits, ownership and destination restrictions (AC02, AC04–AC06).
+- **`Itineraries_US09.postman_collection.json`**:
+  1. **Setup**: Creates and publishes an itinerary, opens participation, and submits two paid proposals (20 EUR and 30 EUR).
+  2. **Validation & Creation**: Rejects non-approved proposals (`400 Bad Request`), approves both proposals via `POST /api/itineraries/{id}/proposals/{proposalId}/approve` (`X-Editor-Id`), rejects a package price `>= sum` with the dynamic max allowed price (`49.99 EUR`), and creates a valid package in `PendingApproval` v1 (AC01–AC03).
+  3. **Read, Update, Auth & Soft-Delete**: Lists and inspects operator packages, verifies pending packages are hidden from `public-catalog/{id}`, updates the pending package in place, rejects delete by another operator (`403 Forbidden`), and soft-deletes as `Withdrawn` by the owner (AC07).
 
 ---
 
@@ -244,3 +249,16 @@ Collections located in the `Postman/` directory:
 | **AC04** | The original segment cannot be the destination. | `ExperienceProposal.ValidateCopy()` rejects the same segment with an explanatory `400 Bad Request`. |
 | **AC05** | Unauthorized copies, missing segments and closed itineraries are rejected. | A missing or different operator receives `403 Forbidden`. An invalid segment or closed participation returns `400 Bad Request` without saving a copy. |
 | **AC06** | The copy records its origin and time and remains independent of the original. | `SourceProposalId` and `CopiedAtUtc` link the proposals. Each has its own state, price and time slots. |
+
+### US09: Group Experiences into a Package
+> *As an economic operator, I want to group two or more of my experiences of the same segment into a package with a single price, so that tourists can choose a more convenient combined offer.*
+
+| Criterion | Description | Implementation Details |
+|---|---|---|
+| **AC01** | Owning operator creates a package with a name and 2+ own `Approved` proposals on the same segment. | `POST /api/itineraries/{itineraryId}/segments/{segmentId}/packages` via `ExperiencePackagesController`. Uses `ExperiencePackage` + `ExperiencePackageVersion` (ready for US10 versioning) and enforces `Published` + `Open` participation with PostgreSQL `FOR SHARE` row locks. |
+| **AC02** | Package price is numeric, `> 0`, and `< sum` of included experiences; rejection indicates max allowed price. | `ExperiencePackageVersion.ValidatePrice` enforces `decimal(10,2)` precision, allows mixed `Free` + `Paid` if `sum > 0.01`, and reports `sum - 0.01` EUR as the maximum allowed price. |
+| **AC03** | Saved in `PendingApproval` status and follows editor moderation (US18, US19). | Version 1 starts in `PendingApprovalPackageVersionState` with audit/outcome fields ready for US10/US19. |
+| **AC04** | Tourist selects/deselects approved package as a single choice; included experiences cannot also be selected individually. | `GET /api/itineraries/public-catalog/{id}` returns selectable packages in `Packages`; `Itinerary.EvaluateTouristSelection` enforces mutual exclusion. |
+| **AC05** | Total cost counts package price once; summary reports package and included experiences. | `PublicExperiencePackageResponse.IncludedExperiences` exposes included items and `EvaluateTouristSelection` counts package price exactly once. |
+| **AC06** | If an included experience is withdrawn or returned to `PendingApproval`, package is non-selectable until updated; existing selections flagged unavailable. | Persisted `RequiresUpdate` flag (with reason and timestamp) set via `Itinerary.MarkPackagesRequiringUpdateForProposal` (wired into US07 `UpdateProposalPriceAsync`), keeping the package non-selectable until explicitly updated and re-approved (US10 AC07 `ClearRequiresUpdate()`). Dynamic status/price checks remain as a safety net. `EvaluateTouristSelection` reports `UnavailablePackages`. |
+| **AC07** | Operator includes only own experiences; only owning operator can modify or delete. | Ownership enforced on all proposals and on `GET`/`PUT`/`DELETE` package endpoints (`403 Forbidden`). `PUT` edits `PendingApproval` in place; `DELETE` soft-deletes as `Withdrawn` (preserving history even when participation is `Closed`). |

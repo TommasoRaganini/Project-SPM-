@@ -1,0 +1,37 @@
+$kind: http-request
+name: 16. Copy to another itinerary with a new title (AC01–AC03, AC06)
+url: "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposalId}}/copy/{{targetItineraryId}}/segments/{{targetSegmentId}}"
+method: POST
+headers:
+  X-Operator-Id: "{{operatorId}}"
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "title": "Evening Winery Tasting"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 201", () => pm.response.to.have.status(201));
+      const proposalData = pm.response.json();
+      const original = JSON.parse(pm.collectionVariables.get("originalData"));
+      original.title = "Evening Winery Tasting";
+      pm.test("Copy keeps all unedited fields", () => {
+          pm.expect(proposalData.timeSlots).to.have.deep.members(original.timeSlots);
+          delete original.timeSlots;
+          Object.keys(original).forEach(key => pm.expect(proposalData[key]).to.eql(original[key]));
+      });
+      pm.test("New pending proposal linked to the source and destination", () => {
+          pm.expect(proposalData.id).not.to.eql(pm.collectionVariables.get("proposalId"));
+          pm.expect(proposalData.sourceProposalId).to.eql(pm.collectionVariables.get("proposalId"));
+          pm.expect(Date.parse(proposalData.copiedAtUtc)).not.to.be.NaN;
+          pm.expect(proposalData.status).to.eql("PendingApproval");
+          pm.expect(proposalData.operatorId).to.eql(pm.collectionVariables.get("operatorId"));
+          pm.expect(proposalData.itineraryId).to.eql(pm.collectionVariables.get("targetItineraryId"));
+          pm.expect(proposalData.segmentId).to.eql(pm.collectionVariables.get("targetSegmentId"));
+      });
+      pm.collectionVariables.set("copyId", proposalData.id);
+    language: text/javascript
+order: 16000

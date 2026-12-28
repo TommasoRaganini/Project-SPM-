@@ -1,0 +1,27 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/{{itineraryId}}/segments/{{segment1Id}}/packages"
+method: POST
+headers:
+  X-Operator-Id: "{{operatorId}}"
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "name": "Val d'Orcia Combo",
+      "price": 40.00,
+      "experienceProposalIds": ["{{proposal1Id}}", "{{proposal2Id}}"]
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 201 Created", () => pm.response.to.have.status(201));
+      const json = pm.response.json();
+      pm.test("Saved as PendingApproval v1", () => {
+        pm.expect(json.status).to.eql("PendingApproval");
+        pm.expect(json.currentVersionNumber).to.eql(1);
+        pm.expect(json.isSelectableByTourist).to.eql(false);
+      });
+      pm.collectionVariables.set("packageId", json.id);
+    language: text/javascript
+order: 12000

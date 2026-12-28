@@ -1,0 +1,12 @@
+$kind: collection
+description: End-to-end 1-click Postman collection for US09 Experience Packages (including editor approval of prerequisite proposals).
+variables:
+  baseUrl: http://localhost:5207
+  editorId: editor-us09
+  operatorId: operator-winery-01
+  otherOperatorId: operator-other-02
+  itineraryId: ""
+  segment1Id: ""
+  proposal1Id: ""
+  proposal2Id: ""
+  packageId: ""

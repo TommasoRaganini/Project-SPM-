@@ -1,0 +1,18 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposalId}}/copy"
+method: GET
+headers:
+  X-Operator-Id: "{{operatorId}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 200", () => pm.response.to.have.status(200));
+      const proposalData = pm.response.json();
+      const original = JSON.parse(pm.collectionVariables.get("originalData"));
+      pm.test("Original fields are unchanged", () => {
+          pm.expect(proposalData.timeSlots).to.have.deep.members(original.timeSlots);
+          delete original.timeSlots;
+          Object.keys(original).forEach(key => pm.expect(proposalData[key]).to.eql(original[key]));
+      });
+    language: text/javascript
+order: 18000

@@ -1,0 +1,12 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/{{itineraryId}}/packages/{{packageId}}"
+method: GET
+headers:
+  X-Operator-Id: "{{operatorId}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 200 OK", () => pm.response.to.have.status(200));
+      pm.test("Package id matches", () => pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get("packageId")));
+    language: text/javascript
+order: 14000

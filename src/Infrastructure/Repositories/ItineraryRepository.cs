@@ -33,6 +33,9 @@ public class ItineraryRepository : IItineraryRepository
             .Include(i => i.ParticipationHistory)
             .Include(i => i.Proposals)
                 .ThenInclude(proposal => proposal.TimeSlots)
+            .Include(i => i.Packages)
+                .ThenInclude(package => package.Versions)
+                    .ThenInclude(version => version.Items)
             .AsSplitQuery()
             .FirstOrDefaultAsync(
                 i => i.Id == id,
@@ -94,6 +97,53 @@ public class ItineraryRepository : IItineraryRepository
         await _context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return true;
+    }
+
+    /// <summary>
+    /// US09 AC01, AC02, AC06: Keep participation open and included proposals approved/unchanged until committed.
+    /// </summary>
+    public async Task<PackageSaveOutcome> TrySavePackageAsync(
+        Guid itineraryId,
+        Guid segmentId,
+        string operatorId,
+        IReadOnlyCollection<Guid> includedProposalIds,
+        decimal packagePrice,
+        CancellationToken cancellationToken = default)
+    {
+        await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+
+        var openItineraries = await _context.Database.SqlQuery<Guid>($"""
+            SELECT "Id" FROM itineraries
+            WHERE "Id" = {itineraryId} AND "ParticipationStatus" = 'Open' AND "Status" = 'Published'
+            FOR SHARE
+            """).ToListAsync(cancellationToken);
+
+        if (openItineraries.Count == 0)
+        {
+            _context.ChangeTracker.Clear();
+            return PackageSaveOutcome.ParticipationClosed;
+        }
+
+        var distinctIds = includedProposalIds.Distinct().ToArray();
+        var approvedPrices = await _context.Database.SqlQuery<decimal>($"""
+            SELECT "Price" AS "Value" FROM experience_proposals
+            WHERE "Id" = ANY({distinctIds})
+              AND "ItineraryId" = {itineraryId}
+              AND "SegmentId" = {segmentId}
+              AND "OperatorId" = {operatorId}
+              AND "Status" = 'Approved'
+            FOR SHARE
+            """).ToListAsync(cancellationToken);
+
+        if (approvedPrices.Count != distinctIds.Length || packagePrice >= approvedPrices.Sum())
+        {
+            _context.ChangeTracker.Clear();
+            return PackageSaveOutcome.IncludedProposalsChanged;
+        }
+
+        await _context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return PackageSaveOutcome.Saved;
     }
 
     public async Task SaveChangesAsync(

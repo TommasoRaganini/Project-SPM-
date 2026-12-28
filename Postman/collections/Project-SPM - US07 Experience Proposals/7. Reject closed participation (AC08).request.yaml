@@ -1,0 +1,23 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/{{itineraryId}}/segments/{{segment1Id}}/proposals"
+method: POST
+headers:
+  X-Operator-Id: "{{operatorId}}"
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "title": "Orcia Winery Cellar Tasting",
+      "description": "Guided tasting of local wines and pecorino cheese",
+      "latitude": 43.065,
+      "longitude": 11.64,
+      "pricingType": "Paid",
+      "price": 35.0,
+      "durationMinutes": 90
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test("HTTP 400", () => pm.response.to.have.status(400));
+    language: text/javascript
+order: 7000

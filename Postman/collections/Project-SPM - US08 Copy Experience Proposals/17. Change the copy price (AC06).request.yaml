@@ -1,0 +1,21 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/{{targetItineraryId}}/proposals/{{copyId}}/price"
+method: PUT
+headers:
+  X-Operator-Id: "{{operatorId}}"
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "pricingType": "Paid",
+      "price": 40
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 200", () => pm.response.to.have.status(200));
+      const proposalData = pm.response.json();
+      pm.test("Copy price changed", () => pm.expect(proposalData.price).to.eql(40));
+    language: text/javascript
+order: 17000

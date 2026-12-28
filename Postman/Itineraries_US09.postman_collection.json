@@ -1,0 +1,452 @@
+{
+  "info": {
+    "name": "Project-SPM - US09 Experience Packages",
+    "description": "End-to-end 1-click Postman collection for US09 Experience Packages (including editor approval of prerequisite proposals).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5207" },
+    { "key": "editorId", "value": "editor-us09" },
+    { "key": "operatorId", "value": "operator-winery-01" },
+    { "key": "otherOperatorId", "value": "operator-other-02" },
+    { "key": "itineraryId", "value": "" },
+    { "key": "segment1Id", "value": "" },
+    { "key": "proposal1Id", "value": "" },
+    { "key": "proposal2Id", "value": "" },
+    { "key": "packageId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Create Draft Itinerary (Setup)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Editor-Id", "value": "{{editorId}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/itineraries",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Val d'Orcia Gourmet Packages\",\n  \"theme\": \"Food & Wine\",\n  \"description\": \"Route showcasing combined operator experience packages.\",\n  \"geographicalArea\": \"Val d'Orcia, Tuscany\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 201 Created\", () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set(\"itineraryId\", pm.response.json().id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Add Fixed Stop 1 (Setup)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Editor-Id", "value": "{{editorId}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/stops",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Montalcino\",\n  \"description\": \"Historic hilltop town.\",\n  \"latitude\": 43.0572,\n  \"longitude\": 11.4892\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 201 Created\", () => pm.response.to.have.status(201));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Add Fixed Stop 2 (Setup)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Editor-Id", "value": "{{editorId}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/stops",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Pienza\",\n  \"description\": \"Renaissance village.\",\n  \"latitude\": 43.0768,\n  \"longitude\": 11.6789\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 201 Created\", () => pm.response.to.have.status(201));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Publish Itinerary (Setup)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "X-Editor-Id", "value": "{{editorId}}" }],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/publish"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200 OK\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Itinerary is Published\", () => pm.expect(pm.response.json().status).to.eql(\"Published\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Open Participation (Setup)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "X-Editor-Id", "value": "{{editorId}}" }],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/participation/open"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200 OK\", () => pm.response.to.have.status(200));",
+              "const json = pm.response.json();",
+              "pm.collectionVariables.set(\"segment1Id\", json.segments[0].id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Submit Proposal 1 (Setup - 20 EUR)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Operator-Id", "value": "{{operatorId}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/segments/{{segment1Id}}/proposals",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Brunello Tasting\",\n  \"description\": \"Guided wine tasting.\",\n  \"latitude\": 43.06,\n  \"longitude\": 11.50,\n  \"pricingType\": \"Paid\",\n  \"price\": 20.00,\n  \"durationMinutes\": 60\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 201 Created\", () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set(\"proposal1Id\", pm.response.json().id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Submit Proposal 2 (Setup - 30 EUR)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Operator-Id", "value": "{{operatorId}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/segments/{{segment1Id}}/proposals",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Pecorino Farm Tour\",\n  \"description\": \"Cheese tasting experience.\",\n  \"latitude\": 43.07,\n  \"longitude\": 11.60,\n  \"pricingType\": \"Paid\",\n  \"price\": 30.00,\n  \"durationMinutes\": 90\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 201 Created\", () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set(\"proposal2Id\", pm.response.json().id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "8. Create Package - Rejected Non-Approved Proposals (AC01)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Operator-Id", "value": "{{operatorId}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/segments/{{segment1Id}}/packages",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Val d'Orcia Combo\",\n  \"price\": 40.00,\n  \"experienceProposalIds\": [\"{{proposal1Id}}\", \"{{proposal2Id}}\"]\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 400 Bad Request\", () => pm.response.to.have.status(400));",
+              "pm.test(\"Reports Approved requirement\", () => pm.expect(pm.response.text()).to.include(\"Approved\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "9. Approve Proposal 1 (Editor Setup)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "X-Editor-Id", "value": "{{editorId}}" }],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposal1Id}}/approve"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200 OK\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Proposal 1 is Approved\", () => pm.expect(pm.response.json().status).to.eql(\"Approved\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10. Approve Proposal 2 (Editor Setup)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "X-Editor-Id", "value": "{{editorId}}" }],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposal2Id}}/approve"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200 OK\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Proposal 2 is Approved\", () => pm.expect(pm.response.json().status).to.eql(\"Approved\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11. Create Package - Rejected Price >= Sum (AC02)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Operator-Id", "value": "{{operatorId}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/segments/{{segment1Id}}/packages",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Val d'Orcia Combo\",\n  \"price\": 50.00,\n  \"experienceProposalIds\": [\"{{proposal1Id}}\", \"{{proposal2Id}}\"]\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 400 Bad Request\", () => pm.response.to.have.status(400));",
+              "pm.test(\"Includes maximum allowed price 49.99\", () => pm.expect(pm.response.text()).to.include(\"49.99\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "12. Create Valid Package (AC01-AC03)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Operator-Id", "value": "{{operatorId}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/segments/{{segment1Id}}/packages",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Val d'Orcia Combo\",\n  \"price\": 40.00,\n  \"experienceProposalIds\": [\"{{proposal1Id}}\", \"{{proposal2Id}}\"]\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 201 Created\", () => pm.response.to.have.status(201));",
+              "const json = pm.response.json();",
+              "pm.test(\"Saved as PendingApproval v1\", () => {",
+              "  pm.expect(json.status).to.eql(\"PendingApproval\");",
+              "  pm.expect(json.currentVersionNumber).to.eql(1);",
+              "  pm.expect(json.isSelectableByTourist).to.eql(false);",
+              "});",
+              "pm.collectionVariables.set(\"packageId\", json.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "13. List Operator Packages (GET)",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "X-Operator-Id", "value": "{{operatorId}}" }],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/packages"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200 OK\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Contains created package\", () => pm.expect(pm.response.json().some(p => p.id === pm.collectionVariables.get(\"packageId\"))).to.eql(true));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "14. Get Package Detail (GET)",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "X-Operator-Id", "value": "{{operatorId}}" }],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/packages/{{packageId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200 OK\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Package id matches\", () => pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get(\"packageId\")));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "15. Public Catalog Excludes Pending Package (AC03)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/itineraries/public-catalog/{{itineraryId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200 OK\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Pending package is not exposed to tourists\", () => pm.expect(pm.response.json().packages).to.be.empty);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "16. Update Pending Package (AC07)",
+      "request": {
+        "method": "PUT",
+        "header": [
+          { "key": "X-Operator-Id", "value": "{{operatorId}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/packages/{{packageId}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Val d'Orcia Combo Special\",\n  \"price\": 38.00,\n  \"experienceProposalIds\": [\"{{proposal1Id}}\", \"{{proposal2Id}}\"]\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200 OK\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Updated name and price\", () => {",
+              "  pm.expect(pm.response.json().name).to.eql(\"Val d'Orcia Combo Special\");",
+              "  pm.expect(pm.response.json().price).to.eql(38);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "17. Unauthorized Operator Delete (AC07 - 403)",
+      "request": {
+        "method": "DELETE",
+        "header": [{ "key": "X-Operator-Id", "value": "{{otherOperatorId}}" }],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/packages/{{packageId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 403 Forbidden\", () => pm.response.to.have.status(403));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "18. Owner Soft-Delete Package (AC07 - 200)",
+      "request": {
+        "method": "DELETE",
+        "header": [{ "key": "X-Operator-Id", "value": "{{operatorId}}" }],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/packages/{{packageId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200 OK\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Soft-deleted as Withdrawn\", () => {",
+              "  pm.expect(pm.response.json().isWithdrawn).to.eql(true);",
+              "  pm.expect(pm.response.json().status).to.eql(\"Withdrawn\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
