@@ -1,0 +1,12 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/{{itineraryId}}/packages/{{packageId}}/versions/{{v1Id}}/approve"
+method: POST
+headers:
+  X-Editor-Id: "{{editorId}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("200 OK", () => pm.response.to.have.status(200));
+      pm.test("V1 Approved", () => pm.expect(pm.response.json().status).to.eql("Approved"));
+    language: text/javascript
+order: 13000

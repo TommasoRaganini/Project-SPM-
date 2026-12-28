@@ -665,6 +665,47 @@ public class ItineraryService : IItineraryService
         return Result<ExperienceProposalResponse>.Success(ExperienceProposalResponse.FromEntity(proposal));
     }
 
+    public async Task<Result<ExperienceProposalResponse>> WithdrawProposalAsync(
+        Guid itineraryId,
+        Guid proposalId,
+        string authenticatedOperatorId,
+        CancellationToken cancellationToken = default)
+    {
+        var itinerary = await _repository.GetByIdAsync(itineraryId, cancellationToken);
+        if (itinerary == null)
+            return Result<ExperienceProposalResponse>.Failure("Itinerary not found.");
+
+        var withdrawResult = itinerary.WithdrawProposal(proposalId, authenticatedOperatorId);
+        if (withdrawResult.IsFailure)
+            return Result<ExperienceProposalResponse>.Failure(withdrawResult.Errors);
+
+        await _repository.SaveChangesAsync(cancellationToken);
+        return Result<ExperienceProposalResponse>.Success(
+            ExperienceProposalResponse.FromEntity(withdrawResult.Value!));
+    }
+
+    public async Task<Result<TouristPersonalizationSummaryResponse>> EvaluatePersonalizationSummaryAsync(
+        Guid itineraryId,
+        EvaluatePersonalizationSummaryRequest? request,
+        CancellationToken cancellationToken = default)
+    {
+        var itinerary = await _repository.GetByIdAsync(itineraryId, cancellationToken);
+        if (itinerary == null || !itinerary.State.IsVisibleInPublicCatalog)
+            return Result<TouristPersonalizationSummaryResponse>.Failure("Itinerary not found.");
+
+        var experienceIds = request?.SelectedExperienceIds ?? Array.Empty<Guid>();
+        var packages = (request?.SelectedPackages ?? Array.Empty<SelectedPackageItemRequest>())
+            .Select(p => new TouristPackageSelection(p.PackageId, p.SelectedVersionNumber))
+            .ToList();
+
+        var evaluation = itinerary.EvaluateTouristSelection(experienceIds, packages);
+        if (evaluation.IsFailure)
+            return Result<TouristPersonalizationSummaryResponse>.Failure(evaluation.Errors);
+
+        return Result<TouristPersonalizationSummaryResponse>.Success(
+            TouristPersonalizationSummaryResponse.FromEvaluation(itinerary, evaluation.Value!));
+    }
+
     private static ExperiencePricingType? ParsePricingType(string? value)
     {
         var type = value?.Trim();

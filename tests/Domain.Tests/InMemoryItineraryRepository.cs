@@ -75,6 +75,79 @@ internal sealed class InMemoryItineraryRepository : IItineraryRepository
         return PackageSaveOutcome.Saved;
     }
 
+    public async Task<PackageSaveOutcome> TrySavePackageModificationAsync(
+        Guid itineraryId,
+        Guid packageId,
+        Guid segmentId,
+        string operatorId,
+        IReadOnlyCollection<Guid> includedProposalIds,
+        decimal packagePrice,
+        CancellationToken cancellationToken = default)
+    {
+        var itinerary = Items.FirstOrDefault(i => i.Id == itineraryId);
+        if (itinerary == null || itinerary.Status != ItineraryStatus.Published || !itinerary.ParticipationState.CanAcceptProposals)
+            return PackageSaveOutcome.ParticipationClosed;
+
+        var package = itinerary.Packages.FirstOrDefault(p => p.Id == packageId && !p.IsWithdrawn);
+        if (package == null)
+            return PackageSaveOutcome.PackageStateChanged;
+
+        if (package.Versions.Count(v => v.Status == PackageVersionStatus.PendingApproval) > 1)
+            return PackageSaveOutcome.PendingModificationAlreadyExists;
+
+        var distinctIds = includedProposalIds.Distinct().ToHashSet();
+        var matchingProposals = itinerary.Proposals
+            .Where(p => distinctIds.Contains(p.Id)
+                && p.SegmentId == segmentId
+                && string.Equals(p.OperatorId, operatorId, StringComparison.Ordinal)
+                && p.Status == ProposalStatus.Approved)
+            .ToList();
+
+        if (matchingProposals.Count != distinctIds.Count || packagePrice >= matchingProposals.Sum(p => p.Price))
+            return PackageSaveOutcome.IncludedProposalsChanged;
+
+        await SaveChangesAsync(cancellationToken);
+        return PackageSaveOutcome.Saved;
+    }
+
+    public async Task<PackageSaveOutcome> TryApprovePackageVersionAsync(
+        Guid itineraryId,
+        Guid packageId,
+        Guid segmentId,
+        string operatorId,
+        IReadOnlyCollection<Guid> includedProposalIds,
+        decimal packagePrice,
+        Action? archivePrevious,
+        Action approveNew,
+        CancellationToken cancellationToken = default)
+    {
+        var itinerary = Items.FirstOrDefault(i => i.Id == itineraryId);
+        var package = itinerary?.Packages.FirstOrDefault(p => p.Id == packageId && !p.IsWithdrawn);
+        if (itinerary == null || package == null)
+            return PackageSaveOutcome.PackageStateChanged;
+
+        var distinctIds = includedProposalIds.Distinct().ToHashSet();
+        var matchingProposals = itinerary.Proposals
+            .Where(p => distinctIds.Contains(p.Id)
+                && p.SegmentId == segmentId
+                && string.Equals(p.OperatorId, operatorId, StringComparison.Ordinal)
+                && p.Status == ProposalStatus.Approved)
+            .ToList();
+
+        if (matchingProposals.Count != distinctIds.Count || packagePrice >= matchingProposals.Sum(p => p.Price))
+            return PackageSaveOutcome.IncludedProposalsChanged;
+
+        if (archivePrevious != null)
+        {
+            archivePrevious();
+            await SaveChangesAsync(cancellationToken);
+        }
+
+        approveNew();
+        await SaveChangesAsync(cancellationToken);
+        return PackageSaveOutcome.Saved;
+    }
+
     public Task SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         SaveCount++;

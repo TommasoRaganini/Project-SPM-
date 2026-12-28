@@ -16,5 +16,23 @@ public interface IItineraryRepository
         IReadOnlyCollection<Guid> includedProposalIds,
         decimal packagePrice,
         CancellationToken cancellationToken = default);
+    Task<PackageSaveOutcome> TrySavePackageModificationAsync(
+        Guid itineraryId,
+        Guid packageId,
+        Guid segmentId,
+        string operatorId,
+        IReadOnlyCollection<Guid> includedProposalIds,
+        decimal packagePrice,
+        CancellationToken cancellationToken = default);
+    Task<PackageSaveOutcome> TryApprovePackageVersionAsync(
+        Guid itineraryId,
+        Guid packageId,
+        Guid segmentId,
+        string operatorId,
+        IReadOnlyCollection<Guid> includedProposalIds,
+        decimal packagePrice,
+        Action? archivePrevious,
+        Action approveNew,
+        CancellationToken cancellationToken = default);
     Task SaveChangesAsync(CancellationToken cancellationToken = default);
 }

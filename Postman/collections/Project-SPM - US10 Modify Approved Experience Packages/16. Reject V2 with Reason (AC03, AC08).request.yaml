@@ -1,0 +1,20 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/{{itineraryId}}/packages/{{packageId}}/versions/{{v2Id}}/reject"
+method: POST
+headers:
+  X-Editor-Id: "{{editorId}}"
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "reason": "Discount too steep"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("200 OK", () => pm.response.to.have.status(200));
+      pm.test("V1 stays active", () => pm.expect(pm.response.json().currentVersionNumber).to.eql(1));
+      pm.test("No pending mod", () => pm.expect(pm.response.json().hasPendingModification).to.eql(false));
+    language: text/javascript
+order: 16000

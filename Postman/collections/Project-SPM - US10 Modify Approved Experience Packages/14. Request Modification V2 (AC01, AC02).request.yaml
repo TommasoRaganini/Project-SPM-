@@ -1,0 +1,24 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/{{itineraryId}}/packages/{{packageId}}/modifications"
+method: POST
+headers:
+  X-Operator-Id: "{{operatorId}}"
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "name": "Chianti Gourmet V2",
+      "price": 35
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("201 Created", () => pm.response.to.have.status(201));
+      const data = pm.response.json();
+      pm.test("V1 remains active", () => pm.expect(data.currentVersionNumber).to.eql(1));
+      pm.test("V2 pending", () => pm.expect(data.pendingVersionNumber).to.eql(2));
+      const v2 = data.versions.find(v => v.versionNumber === 2);
+      pm.collectionVariables.set("v2Id", v2.id);
+    language: text/javascript
+order: 14000

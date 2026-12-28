@@ -1,0 +1,24 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/{{itineraryId}}/segments/{{segment1Id}}/proposals"
+method: POST
+headers:
+  X-Operator-Id: "{{operatorId}}"
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "title": "Wine Tasting",
+      "description": "Guided tasting of Chianti Classico.",
+      "latitude": 43.55,
+      "longitude": 11.33,
+      "pricingType": "Paid",
+      "price": 20
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("201 Created", () => pm.response.to.have.status(201));
+      pm.collectionVariables.set("proposal1Id", pm.response.json().id);
+    language: text/javascript
+order: 6000

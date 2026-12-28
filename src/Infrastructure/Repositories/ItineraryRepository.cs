@@ -146,6 +146,137 @@ public class ItineraryRepository : IItineraryRepository
         return PackageSaveOutcome.Saved;
     }
 
+    /// <summary>
+    /// US10 AC01, AC02, AC06: Atomically persists a new PendingApproval modification version,
+    /// enforcing open participation, no concurrent pending version, and unchanged approved proposals.
+    /// </summary>
+    public async Task<PackageSaveOutcome> TrySavePackageModificationAsync(
+        Guid itineraryId,
+        Guid packageId,
+        Guid segmentId,
+        string operatorId,
+        IReadOnlyCollection<Guid> includedProposalIds,
+        decimal packagePrice,
+        CancellationToken cancellationToken = default)
+    {
+        await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+
+        var openItineraries = await _context.Database.SqlQuery<Guid>($"""
+            SELECT "Id" FROM itineraries
+            WHERE "Id" = {itineraryId} AND "ParticipationStatus" = 'Open' AND "Status" = 'Published'
+            FOR SHARE
+            """).ToListAsync(cancellationToken);
+
+        if (openItineraries.Count == 0)
+        {
+            _context.ChangeTracker.Clear();
+            return PackageSaveOutcome.ParticipationClosed;
+        }
+
+        var activePackages = await _context.Database.SqlQuery<Guid>($"""
+            SELECT "Id" FROM experience_packages
+            WHERE "Id" = {packageId} AND "ItineraryId" = {itineraryId} AND "IsWithdrawn" = false
+            FOR UPDATE
+            """).ToListAsync(cancellationToken);
+
+        if (activePackages.Count == 0)
+        {
+            _context.ChangeTracker.Clear();
+            return PackageSaveOutcome.PackageStateChanged;
+        }
+
+        var existingPending = await _context.Database.SqlQuery<Guid>($"""
+            SELECT "Id" FROM experience_package_versions
+            WHERE "PackageId" = {packageId} AND "Status" = 'PendingApproval'
+            """).ToListAsync(cancellationToken);
+
+        if (existingPending.Count > 0)
+        {
+            _context.ChangeTracker.Clear();
+            return PackageSaveOutcome.PendingModificationAlreadyExists;
+        }
+
+        var distinctIds = includedProposalIds.Distinct().ToArray();
+        var approvedPrices = await _context.Database.SqlQuery<decimal>($"""
+            SELECT "Price" AS "Value" FROM experience_proposals
+            WHERE "Id" = ANY({distinctIds})
+              AND "ItineraryId" = {itineraryId}
+              AND "SegmentId" = {segmentId}
+              AND "OperatorId" = {operatorId}
+              AND "Status" = 'Approved'
+            FOR SHARE
+            """).ToListAsync(cancellationToken);
+
+        if (approvedPrices.Count != distinctIds.Length || packagePrice >= approvedPrices.Sum())
+        {
+            _context.ChangeTracker.Clear();
+            return PackageSaveOutcome.IncludedProposalsChanged;
+        }
+
+        await _context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return PackageSaveOutcome.Saved;
+    }
+
+    /// <summary>
+    /// US10 AC03, AC07: Atomically re-validates included proposals (FOR SHARE), archives the previous
+    /// Approved version and saves first (respecting PostgreSQL partial unique index), then approves
+    /// the new version and commits.
+    /// </summary>
+    public async Task<PackageSaveOutcome> TryApprovePackageVersionAsync(
+        Guid itineraryId,
+        Guid packageId,
+        Guid segmentId,
+        string operatorId,
+        IReadOnlyCollection<Guid> includedProposalIds,
+        decimal packagePrice,
+        Action? archivePrevious,
+        Action approveNew,
+        CancellationToken cancellationToken = default)
+    {
+        await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+
+        var activePackages = await _context.Database.SqlQuery<Guid>($"""
+            SELECT "Id" FROM experience_packages
+            WHERE "Id" = {packageId} AND "ItineraryId" = {itineraryId} AND "IsWithdrawn" = false
+            FOR UPDATE
+            """).ToListAsync(cancellationToken);
+
+        if (activePackages.Count == 0)
+        {
+            _context.ChangeTracker.Clear();
+            return PackageSaveOutcome.PackageStateChanged;
+        }
+
+        var distinctIds = includedProposalIds.Distinct().ToArray();
+        var approvedPrices = await _context.Database.SqlQuery<decimal>($"""
+            SELECT "Price" AS "Value" FROM experience_proposals
+            WHERE "Id" = ANY({distinctIds})
+              AND "ItineraryId" = {itineraryId}
+              AND "SegmentId" = {segmentId}
+              AND "OperatorId" = {operatorId}
+              AND "Status" = 'Approved'
+            FOR SHARE
+            """).ToListAsync(cancellationToken);
+
+        if (approvedPrices.Count != distinctIds.Length || packagePrice >= approvedPrices.Sum())
+        {
+            _context.ChangeTracker.Clear();
+            return PackageSaveOutcome.IncludedProposalsChanged;
+        }
+
+        if (archivePrevious != null)
+        {
+            archivePrevious();
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+
+        approveNew();
+        await _context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return PackageSaveOutcome.Saved;
+    }
+
     public async Task SaveChangesAsync(
         CancellationToken cancellationToken = default)
     {

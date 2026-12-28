@@ -202,6 +202,21 @@ public class ExperienceProposal
         return Result<ExperienceProposal>.Success(this);
     }
 
+    /// <summary>
+    /// Withdraws a PendingApproval or Approved proposal (US16 prerequisite for US10 AC07).
+    /// </summary>
+    public Result<ExperienceProposal> Withdraw()
+    {
+        if (Status == ProposalStatus.Withdrawn)
+            return Result<ExperienceProposal>.Failure("The proposal has already been withdrawn.");
+
+        if (Status == ProposalStatus.Rejected)
+            return Result<ExperienceProposal>.Failure("A rejected proposal cannot be withdrawn.");
+
+        TransitionTo(new WithdrawnProposalState());
+        return Result<ExperienceProposal>.Success(this);
+    }
+
     public void TransitionTo(IProposalState newState)
     {
         _state = newState ?? throw new ArgumentNullException(nameof(newState));

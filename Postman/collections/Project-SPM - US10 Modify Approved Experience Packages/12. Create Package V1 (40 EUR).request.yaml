@@ -1,0 +1,23 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/{{itineraryId}}/segments/{{segment1Id}}/packages"
+method: POST
+headers:
+  X-Operator-Id: "{{operatorId}}"
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "name": "Chianti Gourmet V1",
+      "price": 40,
+      "experienceProposalIds": ["{{proposal1Id}}", "{{proposal2Id}}"]
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("201 Created", () => pm.response.to.have.status(201));
+      const data = pm.response.json();
+      pm.collectionVariables.set("packageId", data.id);
+      pm.collectionVariables.set("v1Id", data.versions[0].id);
+    language: text/javascript
+order: 12000

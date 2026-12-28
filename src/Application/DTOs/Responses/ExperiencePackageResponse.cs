@@ -18,6 +18,8 @@ public record ExperiencePackageResponse(
     DateTime CreatedAtUtc,
     DateTime? WithdrawnAtUtc,
     int CurrentVersionNumber,
+    bool HasPendingModification,
+    int? PendingVersionNumber,
     IReadOnlyList<ExperiencePackageItemResponse> IncludedExperiences,
     IReadOnlyList<ExperiencePackageVersionResponse> Versions)
 {
@@ -27,6 +29,7 @@ public record ExperiencePackageResponse(
     {
         var proposalsById = itineraryProposals.ToDictionary(p => p.Id);
         var current = package.CurrentVersion;
+        var pending = package.PendingVersion;
         var availability = package.EvaluateAvailability(itineraryProposals);
 
         var included = current.Items
@@ -59,6 +62,8 @@ public record ExperiencePackageResponse(
             package.CreatedAtUtc,
             package.WithdrawnAtUtc,
             current.VersionNumber,
+            package.HasPendingModification,
+            package.HasPendingModification ? pending?.VersionNumber : null,
             included,
             versions);
     }

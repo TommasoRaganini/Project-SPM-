@@ -1,0 +1,24 @@
+$kind: http-request
+name: 19. Tourist Summary Migrates V1 -> V3 (AC04, AC05)
+url: "{{baseUrl}}/api/itineraries/public-catalog/{{itineraryId}}/personalization/summary"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "selectedExperienceIds": ["{{proposal3Id}}"],
+      "selectedPackages": [{ "packageId": "{{packageId}}", "selectedVersionNumber": 1 }]
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("200 OK", () => pm.response.to.have.status(200));
+      const data = pm.response.json();
+      pm.test("Modified flag set", () => pm.expect(data.selectedPackages[0].isModified).to.eql(true));
+      pm.test("Previous price 40", () => pm.expect(data.selectedPackages[0].previousPrice).to.eql(40));
+      pm.test("Total cost 48", () => pm.expect(data.totalCostPerPerson).to.eql(48));
+      pm.test("Proposal 3 auto-removed", () => pm.expect(data.autoRemovedExperiences.length).to.eql(1));
+    language: text/javascript
+order: 19000

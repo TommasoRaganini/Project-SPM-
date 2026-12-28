@@ -1,0 +1,18 @@
+$kind: collection
+description: "End-to-end 1-click Postman collection for US10 (AC01-AC08): versioned modification of approved packages, editor moderation, AC07 withdrawal recovery, and tourist personalization summary."
+variables:
+  baseUrl: http://localhost:5207
+  editorId: editor-us10
+  otherEditorId: editor-other
+  operatorId: operator-winery-10
+  otherOperatorId: operator-other-10
+  itineraryId: ""
+  segment1Id: ""
+  proposal1Id: ""
+  proposal2Id: ""
+  proposal3Id: ""
+  packageId: ""
+  v1Id: ""
+  v2Id: ""
+  v3Id: ""
+  v4Id: ""
