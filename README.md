@@ -18,17 +18,17 @@ ProjectSPM.slnx
 ├── src/
 │   ├── Domain/                 # Core entities, Value Objects, State Pattern (zero external dependencies)
 │   │   ├── Common/             # Result pattern & value containers
-│   │   ├── Entities/           # Itinerary aggregate root
-│   │   └── States/             # IItineraryState, DraftState, PublishedState
+│   │   ├── Entities/           # Itinerary aggregate root, ExperienceProposal, ExperiencePackage
+│   │   └── States/             # IItineraryState, IParticipationState, IProposalState, IPackageVersionState
 │   ├── Application/            # Application use cases, DTOs, service & repository interfaces
-│   │   ├── DTOs/               # CreateItineraryRequest, ItineraryResponse
-│   │   ├── Interfaces/         # IItineraryRepository, IItineraryService
-│   │   └── Services/           # ItineraryService orchestration
+│   │   ├── DTOs/               # Request/Response DTOs (itineraries, proposals, packages, summary)
+│   │   ├── Interfaces/         # IItineraryRepository, IItineraryService, IExperiencePackageService
+│   │   └── Services/           # ItineraryService, ExperiencePackageService orchestration
 │   ├── Infrastructure/         # Persistence layer (EF Core 8, Npgsql, PostgreSQL mapping)
-│   │   ├── Persistence/        # ApplicationDbContext, ItineraryConfiguration
+│   │   ├── Persistence/        # ApplicationDbContext, EF Core configurations
 │   │   └── Repositories/       # ItineraryRepository
 │   └── Api/                    # Presentation layer (ASP.NET Core REST API, Swagger/OpenAPI)
-│       └── Controllers/        # ItinerariesController
+│       └── Controllers/        # ItinerariesController, ExperiencePackagesController
 ├── tests/
 │   ├── Domain.Tests/           # Unit and service test suite (217 automated tests)
 │   └── Api.IntegrationTests/   # ASP.NET Core + PostgreSQL HTTP integration test suite (28 tests)

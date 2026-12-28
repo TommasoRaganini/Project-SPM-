@@ -50,7 +50,7 @@
       ]
     },
     {
-      "name": "2. Add Fixed Stops & Publish (Stop 1)",
+      "name": "2. Add Stop 1 (Setup)",
       "request": {
         "method": "POST",
         "header": [
@@ -192,7 +192,7 @@
       ]
     },
     {
-      "name": "9. Approve Proposals 1-3 (1)",
+      "name": "9. Approve Proposal 1",
       "request": {
         "method": "POST",
         "header": [{ "key": "X-Editor-Id", "value": "{{editorId}}" }],
@@ -430,7 +430,7 @@
       "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"200 OK\", () => pm.response.to.have.status(200));"] } }]
     },
     {
-      "name": "21. Submit Fixing V4 & Approve (AC07)",
+      "name": "21. Submit Fixing V4 (AC07)",
       "request": {
         "method": "POST",
         "header": [
