@@ -301,10 +301,6 @@ public class ExperiencePackageVersion
 
     public static Result<decimal> ValidatePrice(decimal? price, IReadOnlyList<ExperienceProposal> includedProposals)
     {
-        var basic = ValidateBasicPrice(price);
-        if (basic.IsFailure)
-            return basic;
-
         var sum = includedProposals.Sum(p => p.Price);
         if (sum <= 0.01m)
         {
@@ -312,11 +308,16 @@ public class ExperiencePackageVersion
                 $"The sum of the included experiences ({sum.ToString("0.00", CultureInfo.InvariantCulture)} EUR) does not allow a positive discounted package price.");
         }
 
-        var maxAllowed = sum - 0.01m;
+        var maxAllowed = Math.Min(MaxPrice, sum - 0.01m);
+        var maximum = $"Maximum price allowed is {maxAllowed.ToString("0.00", CultureInfo.InvariantCulture)} EUR.";
+        var basic = ValidateBasicPrice(price);
+        if (basic.IsFailure)
+            return Result<decimal>.Failure($"{basic.Errors[0]} {maximum}");
+
         if (price!.Value >= sum)
         {
             return Result<decimal>.Failure(
-                $"Package price must be lower than the sum of the included experiences ({sum.ToString("0.00", CultureInfo.InvariantCulture)} EUR). Maximum price allowed is {maxAllowed.ToString("0.00", CultureInfo.InvariantCulture)} EUR.");
+                $"Package price must be lower than the sum of the included experiences ({sum.ToString("0.00", CultureInfo.InvariantCulture)} EUR). {maximum}");
         }
 
         return Result<decimal>.Success(price.Value);

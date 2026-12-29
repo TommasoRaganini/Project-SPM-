@@ -141,6 +141,19 @@ public class ItineraryRepository : IItineraryRepository
             return PackageSaveOutcome.IncludedProposalsChanged;
         }
 
+        // US09 AC03: Include the version in the concurrency check even when only its items changed.
+        // Removed items are tracked as deleted and no longer appear in version.Items.
+        var editedVersionIds = _context.ChangeTracker.Entries<ExperiencePackageVersionItem>()
+            .Where(item => item.State is EntityState.Added or EntityState.Deleted)
+            .Select(item => item.Entity.PackageVersionId)
+            .ToHashSet();
+
+        foreach (var version in _context.ChangeTracker.Entries<ExperiencePackageVersion>())
+        {
+            if (version.State == EntityState.Unchanged && editedVersionIds.Contains(version.Entity.Id))
+                version.Property(v => v.Name).IsModified = true;
+        }
+
         await _context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return PackageSaveOutcome.Saved;

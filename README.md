@@ -30,8 +30,8 @@ ProjectSPM.slnx
 │   └── Api/                    # Presentation layer (ASP.NET Core REST API, Swagger/OpenAPI)
 │       └── Controllers/        # ItinerariesController
 ├── tests/
-│   ├── Domain.Tests/           # Unit and service test suite (206 automated tests)
-│   └── Api.IntegrationTests/   # ASP.NET Core + PostgreSQL HTTP integration test suite (25 tests)
+│   ├── Domain.Tests/           # Unit and service test suite (207 automated tests)
+│   └── Api.IntegrationTests/   # ASP.NET Core + PostgreSQL HTTP integration test suite (30 tests)
 └── Postman/
     ├── Itineraries_US01.postman_collection.json # Postman collection for US01
     ├── Itineraries_US02.postman_collection.json # Postman collection for US02
@@ -75,7 +75,7 @@ Execute the unit and domain tests:
 ```bash
 dotnet test ProjectSPM.sln
 ```
-*All 231 tests (206 unit/domain tests + 25 HTTP integration tests) will execute and validate the system.*
+*All 237 tests (207 unit/domain tests + 30 HTTP integration tests) will execute and validate the system.*
 
 ### 3. Launch the Backend API
 Start the ASP.NET Core Web API:
@@ -256,9 +256,9 @@ Collections located in the `Postman/` directory:
 | Criterion | Description | Implementation Details |
 |---|---|---|
 | **AC01** | Owning operator creates a package with a name and 2+ own `Approved` proposals on the same segment. | `POST /api/itineraries/{itineraryId}/segments/{segmentId}/packages` via `ExperiencePackagesController`. Uses `ExperiencePackage` + `ExperiencePackageVersion` (ready for US10 versioning) and enforces `Published` + `Open` participation with PostgreSQL `FOR SHARE` row locks. |
-| **AC02** | Package price is numeric, `> 0`, and `< sum` of included experiences; rejection indicates max allowed price. | `ExperiencePackageVersion.ValidatePrice` enforces `decimal(10,2)` precision, allows mixed `Free` + `Paid` if `sum > 0.01`, and reports `sum - 0.01` EUR as the maximum allowed price. |
-| **AC03** | Saved in `PendingApproval` status and follows editor moderation (US18, US19). | Version 1 starts in `PendingApprovalPackageVersionState` with audit/outcome fields ready for US10/US19. |
+| **AC02** | The price per person must be numeric, positive and lower than the sum of the included experiences. | For missing, non-numeric or invalid prices, the API returns `400 Bad Request` with the maximum allowed price (the lower of `sum - 0.01` and `99,999,999.99` EUR). If no positive discounted price is possible, the response explains why. |
+| **AC03** | New packages await editor approval (US18, US19). | Version 1 starts in `PendingApproval`. EF Core checks the PostgreSQL `xmin` value to detect edits between loading and saving an approval. |
 | **AC04** | Tourist selects/deselects approved package as a single choice; included experiences cannot also be selected individually. | `GET /api/itineraries/public-catalog/{id}` returns selectable packages in `Packages`; `Itinerary.EvaluateTouristSelection` enforces mutual exclusion. |
 | **AC05** | Total cost counts package price once; summary reports package and included experiences. | `PublicExperiencePackageResponse.IncludedExperiences` exposes included items and `EvaluateTouristSelection` counts package price exactly once. |
 | **AC06** | If an included experience is withdrawn or returned to `PendingApproval`, package is non-selectable until updated; existing selections flagged unavailable. | Persisted `RequiresUpdate` flag (with reason and timestamp) set via `Itinerary.MarkPackagesRequiringUpdateForProposal` (wired into US07 `UpdateProposalPriceAsync`), keeping the package non-selectable until explicitly updated and re-approved (US10 AC07 `ClearRequiresUpdate()`). Dynamic status/price checks remain as a safety net. `EvaluateTouristSelection` reports `UnavailablePackages`. |
-| **AC07** | Operator includes only own experiences; only owning operator can modify or delete. | Ownership enforced on all proposals and on `GET`/`PUT`/`DELETE` package endpoints (`403 Forbidden`). `PUT` edits `PendingApproval` in place; `DELETE` soft-deletes as `Withdrawn` (preserving history even when participation is `Closed`). |
+| **AC07** | Operators can include only their own experiences. Only the owner can edit or delete a package. | Unauthorized requests return `403 Forbidden`. `PUT` edits a pending version and returns `409 Conflict` if approval intervenes, even when only the experience list changes. `DELETE` marks the package as `Withdrawn` even when participation is closed. |

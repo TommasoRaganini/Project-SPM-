@@ -149,6 +149,79 @@ public class ExperiencePackageIntegrationTests
     }
 
     [Fact]
+    public async Task AC02_InvalidPrices_ShouldReportMaximumOnCreateAndUpdate()
+    {
+        var (itinerary, segment, p1, p2, p3) = await SeedOpenItineraryWithApprovedProposalsAsync();
+        var path = $"/api/itineraries/{itinerary.Id}/segments/{segment.Id}/packages";
+        var ids = new[] { p1.Id, p2.Id };
+
+        foreach (var price in new object?[] { null, -1, 0, 12.345m, "invalid", 50, 100 })
+        {
+            var response = await _client.PostAsJsonAsync(path, new { name = "Pair", price, experienceProposalIds = ids });
+            response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            (await response.Content.ReadAsStringAsync()).Should().Contain("49.99");
+        }
+
+        var created = await _client.PostAsJsonAsync(path, new CreateExperiencePackageRequest("Pair", 49.99m, ids));
+        created.StatusCode.Should().Be(HttpStatusCode.Created);
+        var package = (await created.Content.ReadFromJsonAsync<ExperiencePackageResponse>())!;
+        var update = await _client.PutAsJsonAsync($"/api/itineraries/{itinerary.Id}/packages/{package.Id}",
+            new { name = "Updated", price = "invalid", experienceProposalIds = new[] { p1.Id, p3.Id } });
+        update.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await update.Content.ReadAsStringAsync()).Should().Contain("59.99");
+
+        await using var verify = new ApplicationDbContext(_options);
+        var saved = await verify.ExperiencePackages.SingleAsync(p => p.ItineraryId == itinerary.Id);
+        var version = await verify.ExperiencePackageVersions.SingleAsync(v => v.PackageId == saved.Id);
+        version.Price.Should().Be(49.99m);
+        version.Name.Should().Be("Pair");
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public async Task AC03_AC07_ItemOnlyEditAndApproval_ShouldRejectTheStaleWrite(bool approveFirst, bool removeOnly)
+    {
+        var (itinerary, segment, p1, p2, p3) = await SeedOpenItineraryWithApprovedProposalsAsync();
+        var originalIds = removeOnly ? new[] { p1.Id, p2.Id, p3.Id } : new[] { p1.Id, p2.Id };
+        var response = await _client.PostAsJsonAsync($"/api/itineraries/{itinerary.Id}/segments/{segment.Id}/packages",
+            new CreateExperiencePackageRequest("Pair", 40m, originalIds));
+        response.StatusCode.Should().Be(HttpStatusCode.Created);
+        var package = (await response.Content.ReadFromJsonAsync<ExperiencePackageResponse>())!;
+
+        await using var editorDb = new ApplicationDbContext(_options);
+        var version = await editorDb.ExperiencePackageVersions.SingleAsync(v => v.PackageId == package.Id);
+        version.Approve("editor-us09").IsSuccess.Should().BeTrue();
+
+        await using var operatorDb = new ApplicationDbContext(_options);
+        var repository = new ItineraryRepository(operatorDb);
+        var loaded = (await repository.GetByIdAsync(itinerary.Id))!;
+        var ids = new[] { p1.Id, p3.Id };
+        loaded.UpdatePendingPackage(package.Id, "operator-us09", "Pair", 40m, ids).IsSuccess.Should().BeTrue();
+
+        Task<PackageSaveOutcome> SaveEditAsync() =>
+            repository.TrySavePackageAsync(itinerary.Id, segment.Id, "operator-us09", ids, 40m);
+
+        if (approveFirst)
+        {
+            await editorDb.SaveChangesAsync();
+            await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => SaveEditAsync());
+        }
+        else
+        {
+            (await SaveEditAsync()).Should().Be(PackageSaveOutcome.Saved);
+            await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => editorDb.SaveChangesAsync());
+        }
+
+        await using var verify = new ApplicationDbContext(_options);
+        var saved = await verify.ExperiencePackageVersions.Include(v => v.Items).SingleAsync(v => v.PackageId == package.Id);
+        saved.Status.Should().Be(approveFirst ? PackageVersionStatus.Approved : PackageVersionStatus.PendingApproval);
+        saved.Items.Select(i => i.ProposalId).Should().BeEquivalentTo(approveFirst ? originalIds : ids);
+    }
+
+    [Fact]
     public async Task Concurrency_StalePackageCreation_ShouldBeRejectedWhenProposalChanges()
     {
         var (itinerary, seg1, p1, p2, _) = await SeedOpenItineraryWithApprovedProposalsAsync();
