@@ -167,6 +167,15 @@ public interface IItineraryService
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Approves a PendingApproval experience proposal as the responsible editor (US19 prerequisite for US09).
+    /// </summary>
+    Task<Result<ExperienceProposalResponse>> ApproveProposalAsync(
+        Guid itineraryId,
+        Guid proposalId,
+        string authenticatedEditorId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// US08 AC02: Return the editable fields of the owner's proposal before copying it.
     /// </summary>
     Task<Result<SubmitExperienceProposalRequest>> GetProposalForCopyAsync(

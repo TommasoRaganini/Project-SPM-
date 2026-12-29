@@ -189,6 +189,19 @@ public class ExperienceProposal
         return Result<decimal>.Success(price.Value);
     }
 
+    /// <summary>
+    /// Transitions a PendingApproval proposal to Approved (US19 prerequisite for US09).
+    /// </summary>
+    public Result<ExperienceProposal> Approve()
+    {
+        if (!State.CanBeEvaluatedByEditor)
+            return Result<ExperienceProposal>.Failure(
+                "Only proposals in PendingApproval status can be approved.");
+
+        TransitionTo(new ApprovedProposalState());
+        return Result<ExperienceProposal>.Success(this);
+    }
+
     public void TransitionTo(IProposalState newState)
     {
         _state = newState ?? throw new ArgumentNullException(nameof(newState));

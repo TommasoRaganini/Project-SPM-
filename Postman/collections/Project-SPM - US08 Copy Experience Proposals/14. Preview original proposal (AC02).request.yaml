@@ -1,0 +1,18 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposalId}}/copy"
+method: GET
+headers:
+  X-Operator-Id: "{{operatorId}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 200", () => pm.response.to.have.status(200));
+      const proposalData = pm.response.json();
+      pm.test("Preview includes the original schedule and price", () => {
+          pm.expect(proposalData.timeSlots).to.have.lengthOf(2);
+          pm.expect(proposalData.durationMinutes).to.eql(90);
+          pm.expect(proposalData.price).to.eql(35);
+      });
+      pm.collectionVariables.set("originalData", JSON.stringify(proposalData));
+    language: text/javascript
+order: 14000

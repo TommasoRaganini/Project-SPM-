@@ -15,6 +15,9 @@ public class ApplicationDbContext : DbContext
     public DbSet<ItinerarySegment> ItinerarySegments => Set<ItinerarySegment>();
     public DbSet<ItineraryParticipationHistoryEntry> ItineraryParticipationHistory => Set<ItineraryParticipationHistoryEntry>();
     public DbSet<ExperienceProposal> ExperienceProposals => Set<ExperienceProposal>();
+    public DbSet<ExperiencePackage> ExperiencePackages => Set<ExperiencePackage>();
+    public DbSet<ExperiencePackageVersion> ExperiencePackageVersions => Set<ExperiencePackageVersion>();
+    public DbSet<ExperiencePackageVersionItem> ExperiencePackageVersionItems => Set<ExperiencePackageVersionItem>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

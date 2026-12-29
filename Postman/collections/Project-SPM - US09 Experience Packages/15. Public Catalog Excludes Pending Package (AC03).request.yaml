@@ -1,0 +1,10 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/public-catalog/{{itineraryId}}"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 200 OK", () => pm.response.to.have.status(200));
+      pm.test("Pending package is not exposed to tourists", () => pm.expect(pm.response.json().packages).to.be.empty);
+    language: text/javascript
+order: 15000

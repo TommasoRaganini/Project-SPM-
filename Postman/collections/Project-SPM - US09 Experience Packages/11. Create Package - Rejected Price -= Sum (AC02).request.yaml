@@ -1,0 +1,22 @@
+$kind: http-request
+name: 11. Create Package - Rejected Price >= Sum (AC02)
+url: "{{baseUrl}}/api/itineraries/{{itineraryId}}/segments/{{segment1Id}}/packages"
+method: POST
+headers:
+  X-Operator-Id: "{{operatorId}}"
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "name": "Val d'Orcia Combo",
+      "price": 50.00,
+      "experienceProposalIds": ["{{proposal1Id}}", "{{proposal2Id}}"]
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 400 Bad Request", () => pm.response.to.have.status(400));
+      pm.test("Includes maximum allowed price 49.99", () => pm.expect(pm.response.text()).to.include("49.99"));
+    language: text/javascript
+order: 11000

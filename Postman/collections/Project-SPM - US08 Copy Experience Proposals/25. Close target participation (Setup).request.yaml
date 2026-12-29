@@ -1,0 +1,13 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/{{targetItineraryId}}/participation/close"
+method: POST
+headers:
+  X-Editor-Id: "{{editorId}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 200", () => pm.response.to.have.status(200));
+      const proposalData = pm.response.json();
+      pm.test("Participation closed", () => pm.expect(proposalData.participationStatus).to.eql("Closed"));
+    language: text/javascript
+order: 25000

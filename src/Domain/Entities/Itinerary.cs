@@ -37,6 +37,10 @@ public class Itinerary
     private readonly List<ExperienceProposal> _proposals = new();
     public IReadOnlyCollection<ExperienceProposal> Proposals => _proposals.AsReadOnly();
 
+    // Experience packages grouping two or more approved proposals on the same segment (US09, US10)
+    private readonly List<ExperiencePackage> _packages = new();
+    public IReadOnlyCollection<ExperiencePackage> Packages => _packages.AsReadOnly();
+
     // Private constructor for EF Core materialization
     private Itinerary()
     {
@@ -329,6 +333,280 @@ public class Itinerary
         return proposalResult;
     }
 
+    /// <summary>
+    /// Creates a new experience package grouping two or more of the operator's approved proposals
+    /// on the same segment (US09 AC01-AC03, AC07).
+    /// </summary>
+    public Result<ExperiencePackage> CreatePackage(
+        Guid segmentId,
+        string? operatorId,
+        string? name,
+        decimal? price,
+        IReadOnlyList<Guid>? proposalIds,
+        DateTime? createdAtUtc = null)
+    {
+        if (string.IsNullOrWhiteSpace(operatorId))
+            return Result<ExperiencePackage>.Failure(
+                "Authentication as an economic operator is required.");
+
+        var targetCheck = ValidateProposalSubmission(segmentId);
+        if (targetCheck.IsFailure)
+            return Result<ExperiencePackage>.Failure(targetCheck.Errors);
+
+        var resolvedResult = ResolveProposalsForPackage(proposalIds, segmentId, operatorId.Trim());
+        if (resolvedResult.IsFailure)
+            return Result<ExperiencePackage>.Failure(resolvedResult.Errors);
+
+        var packageResult = ExperiencePackage.Create(
+            Id,
+            segmentId,
+            operatorId.Trim(),
+            name,
+            price,
+            resolvedResult.Value!,
+            createdAtUtc);
+
+        if (packageResult.IsFailure)
+            return packageResult;
+
+        _packages.Add(packageResult.Value!);
+        return packageResult;
+    }
+
+    /// <summary>
+    /// Updates an existing PendingApproval package in place (US09 AC07).
+    /// Requires the itinerary to remain Open to participation.
+    /// </summary>
+    public Result<ExperiencePackage> UpdatePendingPackage(
+        Guid packageId,
+        string? operatorId,
+        string? name,
+        decimal? price,
+        IReadOnlyList<Guid>? proposalIds)
+    {
+        if (string.IsNullOrWhiteSpace(operatorId))
+            return Result<ExperiencePackage>.Failure(
+                "Authentication as an economic operator is required.");
+
+        var package = _packages.FirstOrDefault(p => p.Id == packageId);
+        if (package == null)
+            return Result<ExperiencePackage>.Failure("Package not found.");
+
+        if (!string.Equals(package.OperatorId, operatorId.Trim(), StringComparison.Ordinal))
+            return Result<ExperiencePackage>.Failure("Only the owning operator can modify this package.");
+
+        var targetCheck = ValidateProposalSubmission(package.SegmentId);
+        if (targetCheck.IsFailure)
+            return Result<ExperiencePackage>.Failure(targetCheck.Errors);
+
+        var resolvedResult = ResolveProposalsForPackage(proposalIds, package.SegmentId, operatorId.Trim());
+        if (resolvedResult.IsFailure)
+            return Result<ExperiencePackage>.Failure(resolvedResult.Errors);
+
+        var updateResult = package.UpdatePendingVersion(name, price, resolvedResult.Value!);
+        if (updateResult.IsFailure)
+            return Result<ExperiencePackage>.Failure(updateResult.Errors);
+
+        return Result<ExperiencePackage>.Success(package);
+    }
+
+    /// <summary>
+    /// Soft-deletes (withdraws) a package owned by the operator.
+    /// Allowed even when participation is Closed (US09 AC07).
+    /// </summary>
+    public Result<ExperiencePackage> WithdrawPackage(
+        Guid packageId,
+        string? operatorId,
+        DateTime? withdrawnAtUtc = null)
+    {
+        if (string.IsNullOrWhiteSpace(operatorId))
+            return Result<ExperiencePackage>.Failure(
+                "Authentication as an economic operator is required.");
+
+        var package = _packages.FirstOrDefault(p => p.Id == packageId);
+        if (package == null)
+            return Result<ExperiencePackage>.Failure("Package not found.");
+
+        return package.Withdraw(operatorId.Trim(), withdrawnAtUtc);
+    }
+
+    public IReadOnlyList<ExperiencePackage> GetSelectablePackages() =>
+        _packages
+            .Where(package => package.EvaluateAvailability(_proposals).IsSelectable)
+            .OrderBy(package => package.CreatedAtUtc)
+            .ThenBy(package => package.Id)
+            .ToList();
+
+    public IReadOnlyList<ExperiencePackage> GetPackagesForOperator(string operatorId) =>
+        _packages
+            .Where(package => string.Equals(package.OperatorId, operatorId.Trim(), StringComparison.Ordinal))
+            .OrderBy(package => package.CreatedAtUtc)
+            .ThenBy(package => package.Id)
+            .ToList();
+
+    /// <summary>
+    /// Flags all approved packages that include the specified proposal as requiring an update
+    /// until the package itself is updated and re-approved (US09 AC06, US10 AC07).
+    /// </summary>
+    public int MarkPackagesRequiringUpdateForProposal(Guid proposalId, string reason, DateTime? sinceUtc = null)
+    {
+        var count = 0;
+        foreach (var package in _packages)
+        {
+            if (package.ContainsExperience(proposalId))
+            {
+                package.MarkRequiresUpdate(reason, sinceUtc);
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    /// <summary>
+    /// Evaluates a tourist's selection of individual experiences and packages (US09 AC04, AC05, AC06).
+    /// Enforces mutual exclusion between selected packages and their included experiences, counts each
+    /// package price once, and flags previously selected packages that have become unavailable.
+    /// </summary>
+    public Result<TouristSelectionEvaluation> EvaluateTouristSelection(
+        IEnumerable<Guid> selectedExperienceIds,
+        IEnumerable<Guid> selectedPackageIds)
+    {
+        var experienceIds = selectedExperienceIds.Distinct().ToList();
+        var packageIds = selectedPackageIds.Distinct().ToList();
+
+        var proposalsById = _proposals.ToDictionary(p => p.Id);
+        var packagesById = _packages.ToDictionary(p => p.Id);
+
+        var errors = new List<string>();
+        var totalCost = 0m;
+        var validExperienceIds = new List<Guid>();
+        var validPackageIds = new List<Guid>();
+        var unavailablePackages = new List<UnavailablePackageSelection>();
+        var coveredExperienceIds = new HashSet<Guid>();
+
+        foreach (var packageId in packageIds)
+        {
+            if (!packagesById.TryGetValue(packageId, out var package))
+            {
+                errors.Add($"Package '{packageId}' does not belong to this itinerary.");
+                continue;
+            }
+
+            if (package.ActiveApprovedVersion == null)
+            {
+                if (package.IsWithdrawn)
+                {
+                    unavailablePackages.Add(new UnavailablePackageSelection(
+                        package.Id,
+                        package.LatestVersion.Name,
+                        "The package has been withdrawn."));
+                    continue;
+                }
+
+                errors.Add($"Package '{package.CurrentVersion.Name}' is not approved and cannot be selected.");
+                continue;
+            }
+
+            var availability = package.EvaluateAvailability(_proposals);
+            if (!availability.IsSelectable)
+            {
+                unavailablePackages.Add(new UnavailablePackageSelection(
+                    package.Id,
+                    package.ActiveApprovedVersion.Name,
+                    availability.UnavailableReason ?? "The package is currently unavailable."));
+                continue;
+            }
+
+            validPackageIds.Add(package.Id);
+            totalCost += package.ActiveApprovedVersion.Price;
+
+            foreach (var item in package.ActiveApprovedVersion.Items)
+            {
+                coveredExperienceIds.Add(item.ProposalId);
+            }
+        }
+
+        foreach (var experienceId in experienceIds)
+        {
+            if (!proposalsById.TryGetValue(experienceId, out var proposal))
+            {
+                errors.Add($"Experience '{experienceId}' does not belong to this itinerary.");
+                continue;
+            }
+
+            if (!proposal.State.IsSelectableByTourist)
+            {
+                errors.Add($"Experience '{proposal.Title}' is not approved and cannot be selected.");
+                continue;
+            }
+
+            if (coveredExperienceIds.Contains(experienceId))
+            {
+                errors.Add($"Experience '{proposal.Title}' is already included in a selected package and cannot also be selected individually.");
+                continue;
+            }
+
+            validExperienceIds.Add(experienceId);
+            totalCost += proposal.Price;
+        }
+
+        if (errors.Count > 0)
+            return Result<TouristSelectionEvaluation>.Failure(errors);
+
+        return Result<TouristSelectionEvaluation>.Success(new TouristSelectionEvaluation(
+            totalCost,
+            validExperienceIds,
+            validPackageIds,
+            unavailablePackages));
+    }
+
+    private Result<IReadOnlyList<ExperienceProposal>> ResolveProposalsForPackage(
+        IReadOnlyList<Guid>? proposalIds,
+        Guid segmentId,
+        string operatorId)
+    {
+        if (proposalIds == null || proposalIds.Count < 2)
+            return Result<IReadOnlyList<ExperienceProposal>>.Failure(
+                "A package must include at least two distinct approved experiences.");
+
+        if (proposalIds.Distinct().Count() != proposalIds.Count)
+            return Result<IReadOnlyList<ExperienceProposal>>.Failure(
+                "A package cannot contain duplicate experiences.");
+
+        var resolved = new List<ExperienceProposal>(proposalIds.Count);
+        var errors = new List<string>();
+        var proposalsById = _proposals.ToDictionary(p => p.Id);
+
+        foreach (var proposalId in proposalIds)
+        {
+            if (proposalId == Guid.Empty || !proposalsById.TryGetValue(proposalId, out var proposal))
+            {
+                errors.Add($"Experience proposal '{proposalId}' was not found in this itinerary.");
+                continue;
+            }
+
+            resolved.Add(proposal);
+        }
+
+        if (errors.Count > 0)
+            return Result<IReadOnlyList<ExperienceProposal>>.Failure(errors);
+
+        if (resolved.Any(p => !string.Equals(p.OperatorId, operatorId, StringComparison.Ordinal)))
+            return Result<IReadOnlyList<ExperienceProposal>>.Failure(
+                "An operator can only include their own experiences in a package.");
+
+        if (resolved.Any(p => p.SegmentId != segmentId))
+            return Result<IReadOnlyList<ExperienceProposal>>.Failure(
+                "All included experiences must belong to the same segment of the itinerary.");
+
+        if (resolved.Any(p => p.Status != ProposalStatus.Approved))
+            return Result<IReadOnlyList<ExperienceProposal>>.Failure(
+                "All included experiences must be in Approved status.");
+
+        return Result<IReadOnlyList<ExperienceProposal>>.Success(resolved);
+    }
+
     public void TransitionTo(IItineraryState newState)
     {
         _state = newState ?? throw new ArgumentNullException(nameof(newState));
@@ -348,6 +626,10 @@ public class Itinerary
         foreach (var proposal in _proposals)
         {
             proposal.RestoreState();
+        }
+        foreach (var package in _packages)
+        {
+            package.RestoreState();
         }
     }
 

@@ -1,0 +1,13 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/open-for-participation"
+method: GET
+headers:
+  X-Operator-Id: "{{operatorId}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 200", () => pm.response.to.have.status(200));
+      const proposalData = pm.response.json();
+      pm.test("Itinerary is open", () => pm.expect(proposalData.map(i => i.id)).to.include(pm.collectionVariables.get("itineraryId")));
+    language: text/javascript
+order: 9000

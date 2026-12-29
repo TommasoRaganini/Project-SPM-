@@ -48,6 +48,33 @@ internal sealed class InMemoryItineraryRepository : IItineraryRepository
         return true;
     }
 
+    public async Task<PackageSaveOutcome> TrySavePackageAsync(
+        Guid itineraryId,
+        Guid segmentId,
+        string operatorId,
+        IReadOnlyCollection<Guid> includedProposalIds,
+        decimal packagePrice,
+        CancellationToken cancellationToken = default)
+    {
+        var itinerary = Items.FirstOrDefault(i => i.Id == itineraryId);
+        if (itinerary == null || itinerary.Status != ItineraryStatus.Published || !itinerary.ParticipationState.CanAcceptProposals)
+            return PackageSaveOutcome.ParticipationClosed;
+
+        var distinctIds = includedProposalIds.Distinct().ToHashSet();
+        var matchingProposals = itinerary.Proposals
+            .Where(p => distinctIds.Contains(p.Id)
+                && p.SegmentId == segmentId
+                && string.Equals(p.OperatorId, operatorId, StringComparison.Ordinal)
+                && p.Status == ProposalStatus.Approved)
+            .ToList();
+
+        if (matchingProposals.Count != distinctIds.Count || packagePrice >= matchingProposals.Sum(p => p.Price))
+            return PackageSaveOutcome.IncludedProposalsChanged;
+
+        await SaveChangesAsync(cancellationToken);
+        return PackageSaveOutcome.Saved;
+    }
+
     public Task SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         SaveCount++;

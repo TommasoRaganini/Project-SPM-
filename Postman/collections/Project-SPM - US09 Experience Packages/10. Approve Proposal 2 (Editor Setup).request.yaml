@@ -1,0 +1,12 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposal2Id}}/approve"
+method: POST
+headers:
+  X-Editor-Id: "{{editorId}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 200 OK", () => pm.response.to.have.status(200));
+      pm.test("Proposal 2 is Approved", () => pm.expect(pm.response.json().status).to.eql("Approved"));
+    language: text/javascript
+order: 10000

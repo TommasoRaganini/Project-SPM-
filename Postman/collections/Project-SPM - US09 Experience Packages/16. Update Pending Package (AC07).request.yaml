@@ -1,0 +1,24 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/{{itineraryId}}/packages/{{packageId}}"
+method: PUT
+headers:
+  X-Operator-Id: "{{operatorId}}"
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "name": "Val d'Orcia Combo Special",
+      "price": 38.00,
+      "experienceProposalIds": ["{{proposal1Id}}", "{{proposal2Id}}"]
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 200 OK", () => pm.response.to.have.status(200));
+      pm.test("Updated name and price", () => {
+        pm.expect(pm.response.json().name).to.eql("Val d'Orcia Combo Special");
+        pm.expect(pm.response.json().price).to.eql(38);
+      });
+    language: text/javascript
+order: 16000

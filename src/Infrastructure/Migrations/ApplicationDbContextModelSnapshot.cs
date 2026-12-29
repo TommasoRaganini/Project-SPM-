@@ -22,6 +22,141 @@ namespace Infrastructure.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Domain.Entities.ExperiencePackage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsWithdrawn")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<Guid>("ItineraryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("OperatorId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<bool>("RequiresUpdate")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("RequiresUpdateReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTime?>("RequiresUpdateSinceUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("SegmentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("WithdrawnAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OperatorId");
+
+                    b.HasIndex("SegmentId");
+
+                    b.HasIndex("ItineraryId", "SegmentId");
+
+                    b.ToTable("experience_packages", (string)null);
+                });
+
+            modelBuilder.Entity("Domain.Entities.ExperiencePackageVersion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AuthorOperatorId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("OutcomeReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<Guid>("PackageId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Price")
+                        .IsConcurrencyToken()
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<DateTime?>("ReviewedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ReviewedByEditorId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Status")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<int>("VersionNumber")
+                        .HasColumnType("integer");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PackageId", "VersionNumber")
+                        .IsUnique();
+
+                    b.HasIndex(new[] { "PackageId" }, "IX_experience_package_versions_PackageId_Approved")
+                        .IsUnique()
+                        .HasFilter("\"Status\" = 'Approved'");
+
+                    b.HasIndex(new[] { "PackageId" }, "IX_experience_package_versions_PackageId_Pending")
+                        .IsUnique()
+                        .HasFilter("\"Status\" = 'PendingApproval'");
+
+                    b.ToTable("experience_package_versions", (string)null);
+                });
+
+            modelBuilder.Entity("Domain.Entities.ExperiencePackageVersionItem", b =>
+                {
+                    b.Property<Guid>("PackageVersionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ProposalId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("PackageVersionId", "ProposalId");
+
+                    b.HasIndex("ProposalId");
+
+                    b.ToTable("experience_package_version_items", (string)null);
+                });
+
             modelBuilder.Entity("Domain.Entities.ExperienceProposal", b =>
                 {
                     b.Property<Guid>("Id")
@@ -269,6 +404,45 @@ namespace Infrastructure.Migrations
                     b.ToTable("itinerary_stops", (string)null);
                 });
 
+            modelBuilder.Entity("Domain.Entities.ExperiencePackage", b =>
+                {
+                    b.HasOne("Domain.Entities.Itinerary", null)
+                        .WithMany("Packages")
+                        .HasForeignKey("ItineraryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Domain.Entities.ItinerarySegment", null)
+                        .WithMany()
+                        .HasForeignKey("SegmentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Domain.Entities.ExperiencePackageVersion", b =>
+                {
+                    b.HasOne("Domain.Entities.ExperiencePackage", null)
+                        .WithMany("Versions")
+                        .HasForeignKey("PackageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Domain.Entities.ExperiencePackageVersionItem", b =>
+                {
+                    b.HasOne("Domain.Entities.ExperiencePackageVersion", null)
+                        .WithMany("Items")
+                        .HasForeignKey("PackageVersionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Domain.Entities.ExperienceProposal", null)
+                        .WithMany()
+                        .HasForeignKey("ProposalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Domain.Entities.ExperienceProposal", b =>
                 {
                     b.HasOne("Domain.Entities.Itinerary", null)
@@ -337,6 +511,16 @@ namespace Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Domain.Entities.ExperiencePackage", b =>
+                {
+                    b.Navigation("Versions");
+                });
+
+            modelBuilder.Entity("Domain.Entities.ExperiencePackageVersion", b =>
+                {
+                    b.Navigation("Items");
+                });
+
             modelBuilder.Entity("Domain.Entities.ExperienceProposal", b =>
                 {
                     b.Navigation("TimeSlots");
@@ -344,6 +528,8 @@ namespace Infrastructure.Migrations
 
             modelBuilder.Entity("Domain.Entities.Itinerary", b =>
                 {
+                    b.Navigation("Packages");
+
                     b.Navigation("ParticipationHistory");
 
                     b.Navigation("Proposals");

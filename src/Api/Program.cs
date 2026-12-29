@@ -18,6 +18,7 @@ builder.Services.AddDbContext<ApplicationDbContext>(options =>
 // Register application services and repositories
 builder.Services.AddScoped<IItineraryRepository, ItineraryRepository>();
 builder.Services.AddScoped<IItineraryService, ItineraryService>();
+builder.Services.AddScoped<IExperiencePackageService, ExperiencePackageService>();
 
 // Controllers and Swagger/OpenAPI
 builder.Services.AddControllers()
@@ -96,6 +97,15 @@ app.Use(async (context, next) =>
         await context.Response.WriteAsJsonAsync(new
         {
             error = "Proposal changed during this request. Reload the proposal and try again."
+        });
+    }
+    catch (DbUpdateConcurrencyException ex) when (ex.Entries.Any(entry =>
+        entry.Entity is Domain.Entities.ExperiencePackage or Domain.Entities.ExperiencePackageVersion))
+    {
+        context.Response.StatusCode = StatusCodes.Status409Conflict;
+        await context.Response.WriteAsJsonAsync(new
+        {
+            error = "Package changed during this request. Reload the package and try again."
         });
     }
     catch (DbUpdateConcurrencyException ex) when (ex.Entries.Any(entry =>

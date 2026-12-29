@@ -1,0 +1,21 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/{{itineraryId}}/segments/{{segment1Id}}/packages"
+method: POST
+headers:
+  X-Operator-Id: "{{operatorId}}"
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "name": "Val d'Orcia Combo",
+      "price": 40.00,
+      "experienceProposalIds": ["{{proposal1Id}}", "{{proposal2Id}}"]
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 400 Bad Request", () => pm.response.to.have.status(400));
+      pm.test("Reports Approved requirement", () => pm.expect(pm.response.text()).to.include("Approved"));
+    language: text/javascript
+order: 8000

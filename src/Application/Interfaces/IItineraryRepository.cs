@@ -9,5 +9,12 @@ public interface IItineraryRepository
     Task<IReadOnlyList<Itinerary>> GetPublicCatalogAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyList<Itinerary>> GetOpenForParticipationAsync(CancellationToken cancellationToken = default);
     Task<bool> TrySaveProposalAsync(Guid itineraryId, CancellationToken cancellationToken = default);
+    Task<PackageSaveOutcome> TrySavePackageAsync(
+        Guid itineraryId,
+        Guid segmentId,
+        string operatorId,
+        IReadOnlyCollection<Guid> includedProposalIds,
+        decimal packagePrice,
+        CancellationToken cancellationToken = default);
     Task SaveChangesAsync(CancellationToken cancellationToken = default);
 }
