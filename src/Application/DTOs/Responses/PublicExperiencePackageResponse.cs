@@ -11,6 +11,7 @@ public record PublicExperiencePackageResponse(
     string Name,
     decimal Price,
     decimal IncludedExperiencesSumPrice,
+    int VersionNumber,
     IReadOnlyList<PublicExperienceResponse> IncludedExperiences)
 {
     public static PublicExperiencePackageResponse FromEntity(
@@ -31,6 +32,7 @@ public record PublicExperiencePackageResponse(
             active.Name,
             active.Price,
             included.Sum(i => i.Price),
+            active.VersionNumber,
             included);
     }
 }

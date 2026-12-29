@@ -411,6 +411,172 @@ public class Itinerary
     }
 
     /// <summary>
+    /// Creates a new PendingApproval version to modify an already Approved package (US10 AC01, AC02, AC06, AC08).
+    /// Requires the itinerary to remain Open to participation.
+    /// </summary>
+    public Result<ExperiencePackage> RequestPackageModification(
+        Guid packageId,
+        string? operatorId,
+        string? name,
+        decimal? price,
+        IReadOnlyList<Guid>? proposalIds,
+        DateTime? createdAtUtc = null)
+    {
+        if (string.IsNullOrWhiteSpace(operatorId))
+            return Result<ExperiencePackage>.Failure(
+                "Authentication as an economic operator is required.");
+
+        var package = _packages.FirstOrDefault(p => p.Id == packageId);
+        if (package == null)
+            return Result<ExperiencePackage>.Failure("Package not found.");
+
+        if (!string.Equals(package.OperatorId, operatorId.Trim(), StringComparison.Ordinal))
+            return Result<ExperiencePackage>.Failure("Only the owning operator can modify this package.");
+
+        var targetCheck = ValidateProposalSubmission(package.SegmentId);
+        if (targetCheck.IsFailure)
+            return Result<ExperiencePackage>.Failure(targetCheck.Errors);
+
+        IReadOnlyList<ExperienceProposal>? resolvedProposals = null;
+        if (proposalIds != null)
+        {
+            var resolvedResult = ResolveProposalsForPackage(proposalIds, package.SegmentId, operatorId.Trim());
+            if (resolvedResult.IsFailure)
+                return Result<ExperiencePackage>.Failure(resolvedResult.Errors);
+            resolvedProposals = resolvedResult.Value!;
+        }
+
+        var modificationResult = package.RequestModification(
+            name,
+            price,
+            resolvedProposals,
+            _proposals,
+            createdAtUtc);
+
+        if (modificationResult.IsFailure)
+            return Result<ExperiencePackage>.Failure(modificationResult.Errors);
+
+        return Result<ExperiencePackage>.Success(package);
+    }
+
+    /// <summary>
+    /// Validates editor authorization and package version eligibility for approval (US10 AC03, AC07, AC08).
+    /// Allowed even when participation is Closed.
+    /// </summary>
+    public Result<(ExperiencePackage Package, ExperiencePackageVersion PendingVersion, ExperiencePackageVersion? PreviousApprovedVersion)>
+        ValidatePackageVersionApproval(
+            Guid packageId,
+            Guid versionId,
+            string? editorId)
+    {
+        if (string.IsNullOrWhiteSpace(editorId) ||
+            !string.Equals(ResponsibleEditorId, editorId.Trim(), StringComparison.Ordinal))
+        {
+            return Result<(ExperiencePackage, ExperiencePackageVersion, ExperiencePackageVersion?)>.Failure(
+                "You are not authorized to moderate packages for this itinerary.");
+        }
+
+        var package = _packages.FirstOrDefault(p => p.Id == packageId);
+        if (package == null)
+            return Result<(ExperiencePackage, ExperiencePackageVersion, ExperiencePackageVersion?)>.Failure(
+                "Package not found.");
+
+        var validation = package.ValidatePendingVersionForApproval(versionId, editorId.Trim(), _proposals);
+        if (validation.IsFailure)
+            return Result<(ExperiencePackage, ExperiencePackageVersion, ExperiencePackageVersion?)>.Failure(validation.Errors);
+
+        return Result<(ExperiencePackage, ExperiencePackageVersion, ExperiencePackageVersion?)>.Success(
+            (package, validation.Value.PendingVersion, validation.Value.PreviousApprovedVersion));
+    }
+
+    /// <summary>
+    /// Approves a PendingApproval package version as the responsible editor (US10 AC03, AC07, AC08).
+    /// </summary>
+    public Result<ExperiencePackage> ApprovePackageVersion(
+        Guid packageId,
+        Guid versionId,
+        string? editorId,
+        DateTime? reviewedAtUtc = null)
+    {
+        if (string.IsNullOrWhiteSpace(editorId) ||
+            !string.Equals(ResponsibleEditorId, editorId.Trim(), StringComparison.Ordinal))
+        {
+            return Result<ExperiencePackage>.Failure(
+                "You are not authorized to moderate packages for this itinerary.");
+        }
+
+        var package = _packages.FirstOrDefault(p => p.Id == packageId);
+        if (package == null)
+            return Result<ExperiencePackage>.Failure("Package not found.");
+
+        var approveResult = package.ApproveVersion(versionId, editorId.Trim(), _proposals, reviewedAtUtc);
+        if (approveResult.IsFailure)
+            return Result<ExperiencePackage>.Failure(approveResult.Errors);
+
+        return Result<ExperiencePackage>.Success(package);
+    }
+
+    /// <summary>
+    /// Rejects a PendingApproval package version as the responsible editor (US10 AC03, AC08).
+    /// </summary>
+    public Result<ExperiencePackage> RejectPackageVersion(
+        Guid packageId,
+        Guid versionId,
+        string? editorId,
+        string? reason,
+        DateTime? reviewedAtUtc = null)
+    {
+        if (string.IsNullOrWhiteSpace(editorId) ||
+            !string.Equals(ResponsibleEditorId, editorId.Trim(), StringComparison.Ordinal))
+        {
+            return Result<ExperiencePackage>.Failure(
+                "You are not authorized to moderate packages for this itinerary.");
+        }
+
+        var package = _packages.FirstOrDefault(p => p.Id == packageId);
+        if (package == null)
+            return Result<ExperiencePackage>.Failure("Package not found.");
+
+        var rejectResult = package.RejectVersion(versionId, editorId.Trim(), reason, reviewedAtUtc);
+        if (rejectResult.IsFailure)
+            return Result<ExperiencePackage>.Failure(rejectResult.Errors);
+
+        return Result<ExperiencePackage>.Success(package);
+    }
+
+    /// <summary>
+    /// Withdraws a proposal owned by the operator and flags affected approved packages as requiring update (US10 AC07).
+    /// </summary>
+    public Result<ExperienceProposal> WithdrawProposal(
+        Guid proposalId,
+        string? operatorId)
+    {
+        var proposal = _proposals.FirstOrDefault(p => p.Id == proposalId);
+        if (proposal == null)
+            return Result<ExperienceProposal>.Failure("Proposal not found.");
+
+        if (string.IsNullOrWhiteSpace(operatorId) ||
+            !string.Equals(proposal.OperatorId, operatorId.Trim(), StringComparison.Ordinal))
+        {
+            return Result<ExperienceProposal>.Failure("Only the proposal owner can withdraw it.");
+        }
+
+        var wasApproved = proposal.Status == ProposalStatus.Approved;
+        var withdrawResult = proposal.Withdraw();
+        if (withdrawResult.IsFailure)
+            return withdrawResult;
+
+        if (wasApproved)
+        {
+            MarkPackagesRequiringUpdateForProposal(
+                proposal.Id,
+                $"Included experience '{proposal.Title}' was withdrawn. Update the package to make it selectable again.");
+        }
+
+        return Result<ExperienceProposal>.Success(proposal);
+    }
+
+    /// <summary>
     /// Soft-deletes (withdraws) a package owned by the operator.
     /// Allowed even when participation is Closed (US09 AC07).
     /// </summary>
@@ -470,10 +636,26 @@ public class Itinerary
     /// </summary>
     public Result<TouristSelectionEvaluation> EvaluateTouristSelection(
         IEnumerable<Guid> selectedExperienceIds,
-        IEnumerable<Guid> selectedPackageIds)
+        IEnumerable<Guid> selectedPackageIds) =>
+        EvaluateTouristSelection(
+            selectedExperienceIds,
+            selectedPackageIds.Select(id => new TouristPackageSelection(id)));
+
+    /// <summary>
+    /// Evaluates a tourist's selection including selected package versions (US09 AC04-AC06, US10 AC04-AC05).
+    /// Migrates selections from archived versions to the active Approved version, flags them as modified
+    /// with previous/new price, uses the new price in the total cost, and auto-removes individually selected
+    /// experiences that were absorbed into a modified package.
+    /// </summary>
+    public Result<TouristSelectionEvaluation> EvaluateTouristSelection(
+        IEnumerable<Guid> selectedExperienceIds,
+        IEnumerable<TouristPackageSelection> selectedPackages)
     {
         var experienceIds = selectedExperienceIds.Distinct().ToList();
-        var packageIds = selectedPackageIds.Distinct().ToList();
+        var packageSelections = selectedPackages
+            .GroupBy(s => s.PackageId)
+            .Select(g => g.First())
+            .ToList();
 
         var proposalsById = _proposals.ToDictionary(p => p.Id);
         var packagesById = _packages.ToDictionary(p => p.Id);
@@ -483,13 +665,16 @@ public class Itinerary
         var validExperienceIds = new List<Guid>();
         var validPackageIds = new List<Guid>();
         var unavailablePackages = new List<UnavailablePackageSelection>();
-        var coveredExperienceIds = new HashSet<Guid>();
+        var selectedPackageEvaluations = new List<SelectedPackageEvaluation>();
+        var autoRemovedExperiences = new List<AutoRemovedExperienceSelection>();
+        var coveredByUnmodifiedPackages = new HashSet<Guid>();
+        var coveredByModifiedPackages = new Dictionary<Guid, (Guid PackageId, string PackageName)>();
 
-        foreach (var packageId in packageIds)
+        foreach (var selection in packageSelections)
         {
-            if (!packagesById.TryGetValue(packageId, out var package))
+            if (!packagesById.TryGetValue(selection.PackageId, out var package))
             {
-                errors.Add($"Package '{packageId}' does not belong to this itinerary.");
+                errors.Add($"Package '{selection.PackageId}' does not belong to this itinerary.");
                 continue;
             }
 
@@ -518,12 +703,62 @@ public class Itinerary
                 continue;
             }
 
-            validPackageIds.Add(package.Id);
-            totalCost += package.ActiveApprovedVersion.Price;
+            var active = package.ActiveApprovedVersion;
+            var isModified = false;
+            int? previousVersionNumber = null;
+            decimal? previousPrice = null;
+            string? previousName = null;
 
-            foreach (var item in package.ActiveApprovedVersion.Items)
+            if (selection.SelectedVersionNumber.HasValue &&
+                selection.SelectedVersionNumber.Value != active.VersionNumber)
             {
-                coveredExperienceIds.Add(item.ProposalId);
+                var prev = package.Versions.FirstOrDefault(
+                    v => v.VersionNumber == selection.SelectedVersionNumber.Value);
+
+                if (prev == null || selection.SelectedVersionNumber.Value > active.VersionNumber)
+                {
+                    errors.Add($"Selected version {selection.SelectedVersionNumber.Value} does not exist for package '{active.Name}'.");
+                    continue;
+                }
+
+                if (prev.Status != PackageVersionStatus.Archived)
+                {
+                    errors.Add($"Selected version {selection.SelectedVersionNumber.Value} of package '{active.Name}' was never an active approved version.");
+                    continue;
+                }
+
+                isModified = true;
+                previousVersionNumber = prev.VersionNumber;
+                previousPrice = prev.Price;
+                previousName = prev.Name;
+            }
+
+            var includedIds = active.Items.Select(i => i.ProposalId).OrderBy(id => id).ToList();
+            validPackageIds.Add(package.Id);
+            totalCost += active.Price;
+
+            selectedPackageEvaluations.Add(new SelectedPackageEvaluation(
+                package.Id,
+                package.SegmentId,
+                active.Name,
+                active.Price,
+                active.VersionNumber,
+                isModified,
+                previousVersionNumber,
+                previousPrice,
+                previousName,
+                includedIds));
+
+            foreach (var itemId in includedIds)
+            {
+                if (isModified)
+                {
+                    coveredByModifiedPackages.TryAdd(itemId, (package.Id, active.Name));
+                }
+                else
+                {
+                    coveredByUnmodifiedPackages.Add(itemId);
+                }
             }
         }
 
@@ -541,9 +776,19 @@ public class Itinerary
                 continue;
             }
 
-            if (coveredExperienceIds.Contains(experienceId))
+            if (coveredByUnmodifiedPackages.Contains(experienceId))
             {
                 errors.Add($"Experience '{proposal.Title}' is already included in a selected package and cannot also be selected individually.");
+                continue;
+            }
+
+            if (coveredByModifiedPackages.TryGetValue(experienceId, out var coveringPackage))
+            {
+                autoRemovedExperiences.Add(new AutoRemovedExperienceSelection(
+                    proposal.Id,
+                    proposal.Title,
+                    coveringPackage.PackageId,
+                    coveringPackage.PackageName));
                 continue;
             }
 
@@ -558,7 +803,9 @@ public class Itinerary
             totalCost,
             validExperienceIds,
             validPackageIds,
-            unavailablePackages));
+            unavailablePackages,
+            selectedPackageEvaluations,
+            autoRemovedExperiences));
     }
 
     private Result<IReadOnlyList<ExperienceProposal>> ResolveProposalsForPackage(

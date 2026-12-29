@@ -1,0 +1,13 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/{{itineraryId}}/packages/{{packageId}}/versions/{{v4Id}}/approve"
+method: POST
+headers:
+  X-Editor-Id: "{{editorId}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("200 OK", () => pm.response.to.have.status(200));
+      pm.test("Selectable again", () => pm.expect(pm.response.json().isSelectableByTourist).to.eql(true));
+      pm.test("RequiresUpdate cleared", () => pm.expect(pm.response.json().requiresUpdate).to.eql(false));
+    language: text/javascript
+order: 22000

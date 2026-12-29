@@ -176,6 +176,23 @@ public interface IItineraryService
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Withdraws an operator's own proposal and marks affected approved packages as requiring update (US10 AC07).
+    /// </summary>
+    Task<Result<ExperienceProposalResponse>> WithdrawProposalAsync(
+        Guid itineraryId,
+        Guid proposalId,
+        string authenticatedOperatorId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Evaluates a stateless tourist personalization summary including modified packages and cost (US10 AC04, AC05).
+    /// </summary>
+    Task<Result<TouristPersonalizationSummaryResponse>> EvaluatePersonalizationSummaryAsync(
+        Guid itineraryId,
+        EvaluatePersonalizationSummaryRequest? request,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// US08 AC02: Return the editable fields of the owner's proposal before copying it.
     /// </summary>
     Task<Result<SubmitExperienceProposalRequest>> GetProposalForCopyAsync(

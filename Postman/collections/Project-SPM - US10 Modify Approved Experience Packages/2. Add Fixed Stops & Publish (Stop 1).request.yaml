@@ -1,0 +1,20 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/{{itineraryId}}/stops"
+method: POST
+headers:
+  X-Editor-Id: "{{editorId}}"
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "name": "Greve in Chianti",
+      "description": "Start stop.",
+      "latitude": 43.5844,
+      "longitude": 11.3164
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test("201 Created", () => pm.response.to.have.status(201));
+    language: text/javascript
+order: 2000

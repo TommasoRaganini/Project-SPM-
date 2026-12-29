@@ -1,0 +1,22 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/{{itineraryId}}/packages/{{packageId}}/modifications"
+method: POST
+headers:
+  X-Operator-Id: "{{operatorId}}"
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "name": "Chianti Recovered V4",
+      "price": 55,
+      "experienceProposalIds": ["{{proposal2Id}}", "{{proposal3Id}}"]
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("201 Created", () => pm.response.to.have.status(201));
+      const v4 = pm.response.json().versions.find(v => v.versionNumber === 4);
+      pm.collectionVariables.set("v4Id", v4.id);
+    language: text/javascript
+order: 21000

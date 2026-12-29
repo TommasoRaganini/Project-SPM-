@@ -36,5 +36,32 @@ public interface IExperiencePackageService
         Guid packageId,
         string authenticatedOperatorId,
         CancellationToken cancellationToken = default);
+
+    Task<Result<ExperiencePackageResponse>> RequestModificationAsync(
+        Guid itineraryId,
+        Guid packageId,
+        ModifyExperiencePackageRequest? request,
+        string authenticatedOperatorId,
+        CancellationToken cancellationToken = default);
+
+    Task<Result<IReadOnlyList<ExperiencePackageResponse>>> GetPackagesForModerationAsync(
+        Guid itineraryId,
+        string authenticatedEditorId,
+        CancellationToken cancellationToken = default);
+
+    Task<Result<ExperiencePackageResponse>> ApprovePackageVersionAsync(
+        Guid itineraryId,
+        Guid packageId,
+        Guid versionId,
+        string authenticatedEditorId,
+        CancellationToken cancellationToken = default);
+
+    Task<Result<ExperiencePackageResponse>> RejectPackageVersionAsync(
+        Guid itineraryId,
+        Guid packageId,
+        Guid versionId,
+        RejectPackageVersionRequest? request,
+        string authenticatedEditorId,
+        CancellationToken cancellationToken = default);
 }
 

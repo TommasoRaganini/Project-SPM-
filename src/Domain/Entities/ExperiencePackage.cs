@@ -39,7 +39,7 @@ public class ExperiencePackage
     public ExperiencePackageVersion LatestVersion =>
         _versions.OrderByDescending(v => v.VersionNumber).First();
 
-    public bool HasPendingModification => PendingVersion != null;
+    public bool HasPendingModification => ActiveApprovedVersion != null && PendingVersion != null;
 
     // Private constructor for EF Core materialization
     private ExperiencePackage()
@@ -171,15 +171,21 @@ public class ExperiencePackage
         if (IsWithdrawn)
             return Result<ExperiencePackageVersion>.Failure("A withdrawn package cannot be modified.");
 
+        if (ActiveApprovedVersion != null)
+        {
+            if (HasPendingModification)
+            {
+                return Result<ExperiencePackageVersion>.Failure(
+                    "A modification is already pending approval for this package. Wait for the editor's decision before submitting another change.");
+            }
+
+            return Result<ExperiencePackageVersion>.Failure(
+                "Modifying an already approved package requires creating a new version pending approval.");
+        }
+
         var pending = PendingVersion;
         if (pending == null)
         {
-            if (ActiveApprovedVersion != null)
-            {
-                return Result<ExperiencePackageVersion>.Failure(
-                    "Modifying an already approved package requires creating a new version pending approval.");
-            }
-
             return Result<ExperiencePackageVersion>.Failure(
                 "Only a package in PendingApproval status can be modified in place.");
         }
@@ -191,6 +197,187 @@ public class ExperiencePackage
             ItineraryId,
             SegmentId,
             OperatorId);
+    }
+
+    /// <summary>
+    /// Creates a new PendingApproval version to modify an already Approved package (US10 AC01, AC02, AC06, AC08).
+    /// Supports partial updates: omitted fields inherit values from the active Approved version.
+    /// </summary>
+    public Result<ExperiencePackageVersion> RequestModification(
+        string? name,
+        decimal? price,
+        IReadOnlyList<ExperienceProposal>? resolvedProposals,
+        IReadOnlyCollection<ExperienceProposal> itineraryProposals,
+        DateTime? createdAtUtc = null)
+    {
+        if (IsWithdrawn)
+            return Result<ExperiencePackageVersion>.Failure("A withdrawn package cannot be modified.");
+
+        var active = ActiveApprovedVersion;
+        if (active == null)
+            return Result<ExperiencePackageVersion>.Failure(
+                "Only an approved package can be modified through a new version.");
+
+        if (HasPendingModification)
+            return Result<ExperiencePackageVersion>.Failure(
+                "A modification is already pending approval for this package. Only one modification can be pending at a time.");
+
+        var effectiveName = name ?? active.Name;
+        var effectivePrice = price ?? active.Price;
+
+        IReadOnlyList<ExperienceProposal> effectiveProposals;
+        if (resolvedProposals != null)
+        {
+            effectiveProposals = resolvedProposals;
+        }
+        else
+        {
+            var proposalsById = itineraryProposals.ToDictionary(p => p.Id);
+            var inherited = new List<ExperienceProposal>(active.Items.Count);
+            foreach (var item in active.Items)
+            {
+                if (!proposalsById.TryGetValue(item.ProposalId, out var proposal))
+                {
+                    return Result<ExperiencePackageVersion>.Failure(
+                        "One or more included experiences in the active package were not found.");
+                }
+                inherited.Add(proposal);
+            }
+            effectiveProposals = inherited;
+        }
+
+        if (!RequiresUpdate)
+        {
+            var trimmedName = effectiveName.Trim();
+            var activeIds = active.Items.Select(i => i.ProposalId).ToHashSet();
+            var effectiveIds = effectiveProposals.Select(p => p.Id).ToHashSet();
+
+            if (string.Equals(trimmedName, active.Name, StringComparison.Ordinal) &&
+                effectivePrice == active.Price &&
+                effectiveIds.SetEquals(activeIds))
+            {
+                return Result<ExperiencePackageVersion>.Failure(
+                    "No changes were specified compared to the active approved package version.");
+            }
+        }
+
+        var nextVersionNumber = _versions.Max(v => v.VersionNumber) + 1;
+        var versionResult = ExperiencePackageVersion.Create(
+            Id,
+            nextVersionNumber,
+            effectiveName,
+            effectivePrice,
+            OperatorId,
+            effectiveProposals,
+            ItineraryId,
+            SegmentId,
+            createdAtUtc);
+
+        if (versionResult.IsFailure)
+            return Result<ExperiencePackageVersion>.Failure(versionResult.Errors);
+
+        _versions.Add(versionResult.Value!);
+        return Result<ExperiencePackageVersion>.Success(versionResult.Value!);
+    }
+
+    /// <summary>
+    /// Validates a PendingApproval package version before editor approval (US10 AC03, AC07, AC08).
+    /// </summary>
+    public Result<(ExperiencePackageVersion PendingVersion, ExperiencePackageVersion? PreviousApprovedVersion)>
+        ValidatePendingVersionForApproval(
+            Guid versionId,
+            string? editorId,
+            IReadOnlyCollection<ExperienceProposal> itineraryProposals)
+    {
+        if (IsWithdrawn)
+            return Result<(ExperiencePackageVersion, ExperiencePackageVersion?)>.Failure(
+                "A withdrawn package cannot be approved.");
+
+        var version = _versions.FirstOrDefault(v => v.Id == versionId);
+        if (version == null)
+            return Result<(ExperiencePackageVersion, ExperiencePackageVersion?)>.Failure(
+                "Package version not found.");
+
+        if (!version.State.CanBeEvaluatedByEditor)
+            return Result<(ExperiencePackageVersion, ExperiencePackageVersion?)>.Failure(
+                "Only a package version in PendingApproval status can be approved.");
+
+        if (string.IsNullOrWhiteSpace(editorId))
+            return Result<(ExperiencePackageVersion, ExperiencePackageVersion?)>.Failure(
+                "Editor identifier is required.");
+
+        if (editorId.Trim().Length > ExperiencePackageVersion.MaxEditorIdLength)
+            return Result<(ExperiencePackageVersion, ExperiencePackageVersion?)>.Failure(
+                $"Editor identifier cannot exceed {ExperiencePackageVersion.MaxEditorIdLength} characters.");
+
+        var proposalsById = itineraryProposals.ToDictionary(p => p.Id);
+        var resolved = new List<ExperienceProposal>(version.Items.Count);
+        foreach (var item in version.Items)
+        {
+            if (!proposalsById.TryGetValue(item.ProposalId, out var proposal) ||
+                proposal.ItineraryId != ItineraryId ||
+                proposal.SegmentId != SegmentId ||
+                !string.Equals(proposal.OperatorId, OperatorId, StringComparison.Ordinal) ||
+                proposal.Status != ProposalStatus.Approved)
+            {
+                return Result<(ExperiencePackageVersion, ExperiencePackageVersion?)>.Failure(
+                    "One or more included experiences are no longer approved or their prices changed so the package price is no longer valid.");
+            }
+            resolved.Add(proposal);
+        }
+
+        var priceValidation = ExperiencePackageVersion.ValidatePrice(version.Price, resolved);
+        if (priceValidation.IsFailure)
+        {
+            return Result<(ExperiencePackageVersion, ExperiencePackageVersion?)>.Failure(
+                "One or more included experiences are no longer approved or their prices changed so the package price is no longer valid.");
+        }
+
+        return Result<(ExperiencePackageVersion, ExperiencePackageVersion?)>.Success(
+            (version, ActiveApprovedVersion));
+    }
+
+    /// <summary>
+    /// Approves a PendingApproval version, archiving any previous Approved version and clearing RequiresUpdate (US10 AC03, AC07, AC08).
+    /// </summary>
+    public Result<ExperiencePackageVersion> ApproveVersion(
+        Guid versionId,
+        string? editorId,
+        IReadOnlyCollection<ExperienceProposal> itineraryProposals,
+        DateTime? reviewedAtUtc = null)
+    {
+        var validation = ValidatePendingVersionForApproval(versionId, editorId, itineraryProposals);
+        if (validation.IsFailure)
+            return Result<ExperiencePackageVersion>.Failure(validation.Errors);
+
+        var (pending, previous) = validation.Value;
+        previous?.Archive();
+
+        var approveResult = pending.Approve(editorId, reviewedAtUtc);
+        if (approveResult.IsFailure)
+            return approveResult;
+
+        ClearRequiresUpdate();
+        return Result<ExperiencePackageVersion>.Success(pending);
+    }
+
+    /// <summary>
+    /// Rejects a PendingApproval version with an explanatory reason while leaving any active Approved version untouched (US10 AC03, AC08).
+    /// </summary>
+    public Result<ExperiencePackageVersion> RejectVersion(
+        Guid versionId,
+        string? editorId,
+        string? reason,
+        DateTime? reviewedAtUtc = null)
+    {
+        if (IsWithdrawn)
+            return Result<ExperiencePackageVersion>.Failure("A withdrawn package cannot be rejected.");
+
+        var version = _versions.FirstOrDefault(v => v.Id == versionId);
+        if (version == null)
+            return Result<ExperiencePackageVersion>.Failure("Package version not found.");
+
+        return version.Reject(editorId, reason, reviewedAtUtc);
     }
 
     /// <summary>

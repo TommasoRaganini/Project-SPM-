@@ -1,0 +1,10 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposal1Id}}/withdraw"
+method: POST
+headers:
+  X-Operator-Id: "{{operatorId}}"
+scripts:
+  - type: afterResponse
+    code: pm.test("200 OK", () => pm.response.to.have.status(200));
+    language: text/javascript
+order: 20000

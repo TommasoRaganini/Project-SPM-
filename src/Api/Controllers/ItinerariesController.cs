@@ -634,6 +634,60 @@ public class ItinerariesController : ControllerBase
     }
 
     /// <summary>
+    /// Withdraws an operator's own experience proposal and flags affected approved packages as requiring update (US10 AC07).
+    /// </summary>
+    [HttpPost("{id:guid}/proposals/{proposalId:guid}/withdraw")]
+    [ProducesResponseType(typeof(ExperienceProposalResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> WithdrawProposal(
+        [FromRoute] Guid id,
+        [FromRoute] Guid proposalId,
+        [FromHeader(Name = "X-Operator-Id")] string? operatorId,
+        CancellationToken cancellationToken)
+    {
+        var result = await _itineraryService.WithdrawProposalAsync(
+            id, proposalId, operatorId ?? string.Empty, cancellationToken);
+
+        if (result.IsSuccess)
+            return Ok(result.Value);
+
+        var error = result.Errors.FirstOrDefault();
+        if (error is "Itinerary not found." or "Proposal not found.")
+            return NotFound(new { error });
+        if (error == "Only the proposal owner can withdraw it.")
+            return StatusCode(StatusCodes.Status403Forbidden, new { error });
+
+        return BadRequest(new { errors = result.Errors });
+    }
+
+    /// <summary>
+    /// Evaluates a stateless tourist personalization summary including modified package migration and cost (US10 AC04, AC05).
+    /// </summary>
+    [HttpPost("public-catalog/{id:guid}/personalization/summary")]
+    [ProducesResponseType(typeof(TouristPersonalizationSummaryResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> EvaluatePersonalizationSummary(
+        [FromRoute] Guid id,
+        [FromBody] EvaluatePersonalizationSummaryRequest? request,
+        CancellationToken cancellationToken)
+    {
+        var result = await _itineraryService.EvaluatePersonalizationSummaryAsync(
+            id, request, cancellationToken);
+
+        if (result.IsSuccess)
+            return Ok(result.Value);
+
+        var error = result.Errors.FirstOrDefault();
+        if (error == "Itinerary not found.")
+            return NotFound(new { error });
+
+        return BadRequest(new { errors = result.Errors });
+    }
+
+    /// <summary>
     /// US08 AC02: Return the editable fields of the owner's proposal before copying it.
     /// </summary>
     [HttpGet("{sourceItineraryId:guid}/proposals/{proposalId:guid}/copy")]

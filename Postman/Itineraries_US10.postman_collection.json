@@ -1,0 +1,482 @@
+{
+  "info": {
+    "name": "Project-SPM - US10 Modify Approved Experience Packages",
+    "description": "End-to-end 1-click Postman collection for US10 (AC01-AC08): versioned modification of approved packages, editor moderation, AC07 withdrawal recovery, and tourist personalization summary.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5207" },
+    { "key": "editorId", "value": "editor-us10" },
+    { "key": "otherEditorId", "value": "editor-other" },
+    { "key": "operatorId", "value": "operator-winery-10" },
+    { "key": "otherOperatorId", "value": "operator-other-10" },
+    { "key": "itineraryId", "value": "" },
+    { "key": "segment1Id", "value": "" },
+    { "key": "proposal1Id", "value": "" },
+    { "key": "proposal2Id", "value": "" },
+    { "key": "proposal3Id", "value": "" },
+    { "key": "packageId", "value": "" },
+    { "key": "v1Id", "value": "" },
+    { "key": "v2Id", "value": "" },
+    { "key": "v3Id", "value": "" },
+    { "key": "v4Id", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Create Draft Itinerary (Setup)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Editor-Id", "value": "{{editorId}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/itineraries",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Chianti Package Versioning\",\n  \"theme\": \"Food & Wine\",\n  \"description\": \"Route for testing US10 package versioning.\",\n  \"geographicalArea\": \"Chianti, Tuscany\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 201 Created\", () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set(\"itineraryId\", pm.response.json().id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Add Stop 1 (Setup)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Editor-Id", "value": "{{editorId}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/stops",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Greve in Chianti\",\n  \"description\": \"Start stop.\",\n  \"latitude\": 43.5844,\n  \"longitude\": 11.3164\n}"
+        }
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"201 Created\", () => pm.response.to.have.status(201));"] } }]
+    },
+    {
+      "name": "3. Add Stop 2",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Editor-Id", "value": "{{editorId}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/stops",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Radda in Chianti\",\n  \"description\": \"End stop.\",\n  \"latitude\": 43.4858,\n  \"longitude\": 11.3755\n}"
+        }
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"201 Created\", () => pm.response.to.have.status(201));"] } }]
+    },
+    {
+      "name": "4. Publish Itinerary",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "X-Editor-Id", "value": "{{editorId}}" }],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/publish"
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"200 OK\", () => pm.response.to.have.status(200));"] } }]
+    },
+    {
+      "name": "5. Open Participation & Capture Segment",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "X-Editor-Id", "value": "{{editorId}}" }],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/participation/open"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+              "pm.collectionVariables.set(\"segment1Id\", pm.response.json().segments[0].id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Submit Proposal 1 (20 EUR)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Operator-Id", "value": "{{operatorId}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/segments/{{segment1Id}}/proposals",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Wine Tasting\",\n  \"description\": \"Guided tasting of Chianti Classico.\",\n  \"latitude\": 43.55,\n  \"longitude\": 11.33,\n  \"pricingType\": \"Paid\",\n  \"price\": 20\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"201 Created\", () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set(\"proposal1Id\", pm.response.json().id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Submit Proposal 2 (30 EUR)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Operator-Id", "value": "{{operatorId}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/segments/{{segment1Id}}/proposals",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Olive Oil Mill\",\n  \"description\": \"Tour and tasting.\",\n  \"latitude\": 43.54,\n  \"longitude\": 11.34,\n  \"pricingType\": \"Paid\",\n  \"price\": 30\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"201 Created\", () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set(\"proposal2Id\", pm.response.json().id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "8. Submit Proposal 3 (40 EUR)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Operator-Id", "value": "{{operatorId}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/segments/{{segment1Id}}/proposals",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Tuscan Dinner\",\n  \"description\": \"Three-course dinner.\",\n  \"latitude\": 43.53,\n  \"longitude\": 11.35,\n  \"pricingType\": \"Paid\",\n  \"price\": 40\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"201 Created\", () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set(\"proposal3Id\", pm.response.json().id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "9. Approve Proposal 1",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "X-Editor-Id", "value": "{{editorId}}" }],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposal1Id}}/approve"
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"200 OK\", () => pm.response.to.have.status(200));"] } }]
+    },
+    {
+      "name": "10. Approve Proposal 2",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "X-Editor-Id", "value": "{{editorId}}" }],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposal2Id}}/approve"
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"200 OK\", () => pm.response.to.have.status(200));"] } }]
+    },
+    {
+      "name": "11. Approve Proposal 3",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "X-Editor-Id", "value": "{{editorId}}" }],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposal3Id}}/approve"
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"200 OK\", () => pm.response.to.have.status(200));"] } }]
+    },
+    {
+      "name": "12. Create Package V1 (40 EUR)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Operator-Id", "value": "{{operatorId}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/segments/{{segment1Id}}/packages",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Chianti Gourmet V1\",\n  \"price\": 40,\n  \"experienceProposalIds\": [\"{{proposal1Id}}\", \"{{proposal2Id}}\"]\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"201 Created\", () => pm.response.to.have.status(201));",
+              "const packageData = pm.response.json();",
+              "pm.collectionVariables.set(\"packageId\", packageData.id);",
+              "pm.collectionVariables.set(\"v1Id\", packageData.versions[0].id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "13. Approve Package V1 (Setup)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "X-Editor-Id", "value": "{{editorId}}" }],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/packages/{{packageId}}/versions/{{v1Id}}/approve"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+              "pm.test(\"V1 Approved\", () => pm.expect(pm.response.json().status).to.eql(\"Approved\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "14. Request Modification V2 (AC01, AC02)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Operator-Id", "value": "{{operatorId}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/packages/{{packageId}}/modifications",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Chianti Gourmet V2\",\n  \"price\": 35\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"201 Created\", () => pm.response.to.have.status(201));",
+              "const packageData = pm.response.json();",
+              "pm.test(\"V1 remains active\", () => pm.expect(packageData.currentVersionNumber).to.eql(1));",
+              "pm.test(\"V2 pending\", () => pm.expect(packageData.pendingVersionNumber).to.eql(2));",
+              "const v2 = packageData.versions.find(v => v.versionNumber === 2);",
+              "pm.collectionVariables.set(\"v2Id\", v2.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "15. Reject Second Pending Modification (AC06)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Operator-Id", "value": "{{operatorId}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/packages/{{packageId}}/modifications",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Concurrent V3\",\n  \"price\": 32\n}"
+        }
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"409 Conflict\", () => pm.response.to.have.status(409));"] } }]
+    },
+    {
+      "name": "16. Reject V2 with Reason (AC03, AC08)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Editor-Id", "value": "{{editorId}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/packages/{{packageId}}/versions/{{v2Id}}/reject",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"Discount too steep\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+              "pm.test(\"V1 stays active\", () => pm.expect(pm.response.json().currentVersionNumber).to.eql(1));",
+              "pm.test(\"No pending mod\", () => pm.expect(pm.response.json().hasPendingModification).to.eql(false));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "17. Request Modification V3 (Absorbs Proposal 3)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Operator-Id", "value": "{{operatorId}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/packages/{{packageId}}/modifications",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Chianti Grand V3\",\n  \"price\": 48,\n  \"experienceProposalIds\": [\"{{proposal1Id}}\", \"{{proposal3Id}}\"]\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"201 Created\", () => pm.response.to.have.status(201));",
+              "const v3 = pm.response.json().versions.find(v => v.versionNumber === 3);",
+              "pm.collectionVariables.set(\"v3Id\", v3.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "18. Approve V3 (Archives V1 - AC03)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "X-Editor-Id", "value": "{{editorId}}" }],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/packages/{{packageId}}/versions/{{v3Id}}/approve"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+              "const packageData = pm.response.json();",
+              "pm.test(\"V3 active\", () => pm.expect(packageData.currentVersionNumber).to.eql(3));",
+              "pm.test(\"V1 archived\", () => pm.expect(packageData.versions.find(v => v.versionNumber === 1).status).to.eql(\"Archived\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "19. Tourist Summary Migrates V1 -> V3 (AC04, AC05)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/itineraries/public-catalog/{{itineraryId}}/personalization/summary",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"selectedExperienceIds\": [\"{{proposal3Id}}\"],\n  \"selectedPackages\": [{ \"packageId\": \"{{packageId}}\", \"selectedVersionNumber\": 1 }]\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+              "const packageData = pm.response.json();",
+              "pm.test(\"Modified flag set\", () => pm.expect(packageData.selectedPackages[0].isModified).to.eql(true));",
+              "pm.test(\"Previous price 40\", () => pm.expect(packageData.selectedPackages[0].previousPrice).to.eql(40));",
+              "pm.test(\"Total cost 48\", () => pm.expect(packageData.totalCostPerPerson).to.eql(48));",
+              "pm.test(\"Proposal 3 auto-removed\", () => pm.expect(packageData.autoRemovedExperiences.length).to.eql(1));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "20. Withdraw Proposal 1 (AC07)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "X-Operator-Id", "value": "{{operatorId}}" }],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposal1Id}}/withdraw"
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"200 OK\", () => pm.response.to.have.status(200));"] } }]
+    },
+    {
+      "name": "21. Submit Fixing V4 (AC07)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Operator-Id", "value": "{{operatorId}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/packages/{{packageId}}/modifications",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Chianti Recovered V4\",\n  \"price\": 55,\n  \"experienceProposalIds\": [\"{{proposal2Id}}\", \"{{proposal3Id}}\"]\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"201 Created\", () => pm.response.to.have.status(201));",
+              "const v4 = pm.response.json().versions.find(v => v.versionNumber === 4);",
+              "pm.collectionVariables.set(\"v4Id\", v4.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "22. Approve V4 (Restores Selectability - AC07)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "X-Editor-Id", "value": "{{editorId}}" }],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/packages/{{packageId}}/versions/{{v4Id}}/approve"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Selectable again\", () => pm.expect(pm.response.json().isSelectableByTourist).to.eql(true));",
+              "pm.test(\"RequiresUpdate cleared\", () => pm.expect(pm.response.json().requiresUpdate).to.eql(false));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

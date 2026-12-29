@@ -665,6 +665,62 @@ public class ItineraryService : IItineraryService
         return Result<ExperienceProposalResponse>.Success(ExperienceProposalResponse.FromEntity(proposal));
     }
 
+    public async Task<Result<ExperienceProposalResponse>> WithdrawProposalAsync(
+        Guid itineraryId,
+        Guid proposalId,
+        string authenticatedOperatorId,
+        CancellationToken cancellationToken = default)
+    {
+        var itinerary = await _repository.GetByIdAsync(itineraryId, cancellationToken);
+        if (itinerary == null)
+            return Result<ExperienceProposalResponse>.Failure("Itinerary not found.");
+
+        var withdrawResult = itinerary.WithdrawProposal(proposalId, authenticatedOperatorId);
+        if (withdrawResult.IsFailure)
+            return Result<ExperienceProposalResponse>.Failure(withdrawResult.Errors);
+
+        await _repository.SaveChangesAsync(cancellationToken);
+        return Result<ExperienceProposalResponse>.Success(
+            ExperienceProposalResponse.FromEntity(withdrawResult.Value!));
+    }
+
+    public async Task<Result<TouristPersonalizationSummaryResponse>> EvaluatePersonalizationSummaryAsync(
+        Guid itineraryId,
+        EvaluatePersonalizationSummaryRequest? request,
+        CancellationToken cancellationToken = default)
+    {
+        var itinerary = await _repository.GetByIdAsync(itineraryId, cancellationToken);
+        if (itinerary == null || !itinerary.State.IsVisibleInPublicCatalog)
+            return Result<TouristPersonalizationSummaryResponse>.Failure("Itinerary not found.");
+
+        var experienceIds = request?.SelectedExperienceIds ?? Array.Empty<Guid>();
+        var packages = new List<TouristPackageSelection>();
+        if (request?.SelectedPackages != null)
+        {
+            for (var index = 0; index < request.SelectedPackages.Count; index++)
+            {
+                var item = request.SelectedPackages[index];
+                if (item == null || item.PackageId == Guid.Empty)
+                    return Result<TouristPersonalizationSummaryResponse>.Failure(
+                        $"selectedPackages[{index}]: A valid packageId is required.");
+
+                // US10 AC04: Only the client knows which version the tourist originally selected.
+                if (item.SelectedVersionNumber <= 0)
+                    return Result<TouristPersonalizationSummaryResponse>.Failure(
+                        $"selectedPackages[{index}]: Provide the selectedVersionNumber from the catalog when the package was selected.");
+
+                packages.Add(new TouristPackageSelection(item.PackageId, item.SelectedVersionNumber));
+            }
+        }
+
+        var evaluation = itinerary.EvaluateTouristSelection(experienceIds, packages);
+        if (evaluation.IsFailure)
+            return Result<TouristPersonalizationSummaryResponse>.Failure(evaluation.Errors);
+
+        return Result<TouristPersonalizationSummaryResponse>.Success(
+            TouristPersonalizationSummaryResponse.FromEvaluation(itinerary, evaluation.Value!));
+    }
+
     private static ExperiencePricingType? ParsePricingType(string? value)
     {
         var type = value?.Trim();
