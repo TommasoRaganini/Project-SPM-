@@ -593,7 +593,8 @@ public class ItineraryService : IItineraryService
             request.DurationMinutes,
             sourceProposalId: sourceProposalId,
             copiedAtUtc: sourceProposalId.HasValue ? DateTime.UtcNow : null,
-            timeSlots: slots);
+            timeSlots: slots,
+            cancellationDeadlineHours: request.CancellationDeadlineHours);
 
         if (submitResult.IsFailure)
             return Result<ExperienceProposalResponse>.Failure(submitResult.Errors);
@@ -634,6 +635,35 @@ public class ItineraryService : IItineraryService
                 proposal.Id,
                 $"Included experience '{proposal.Title}' returned to PendingApproval. The package must be updated and re-approved before it can be selected again.");
         }
+
+        await _repository.SaveChangesAsync(cancellationToken);
+        return Result<ExperienceProposalResponse>.Success(ExperienceProposalResponse.FromEntity(proposal));
+    }
+
+    /// <summary>
+    /// US11 AC04, AC07: Only the owner can change the deadline without triggering another review.
+    /// </summary>
+    public async Task<Result<ExperienceProposalResponse>> UpdateCancellationDeadlineAsync(
+        Guid itineraryId,
+        Guid proposalId,
+        UpdateCancellationDeadlineRequest request,
+        string authenticatedOperatorId,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(authenticatedOperatorId))
+            return Result<ExperienceProposalResponse>.Failure("Authenticated operator is required.");
+
+        var itinerary = await _repository.GetByIdAsync(itineraryId, cancellationToken);
+        var proposal = itinerary?.Proposals.SingleOrDefault(p => p.Id == proposalId);
+        if (proposal == null)
+            return Result<ExperienceProposalResponse>.Failure("Proposal not found.");
+
+        if (!string.Equals(proposal.OperatorId, authenticatedOperatorId.Trim(), StringComparison.Ordinal))
+            return Result<ExperienceProposalResponse>.Failure("Only the proposal owner can change its cancellation deadline.");
+
+        var result = proposal.UpdateCancellationDeadline(request.CancellationDeadlineHours);
+        if (result.IsFailure)
+            return Result<ExperienceProposalResponse>.Failure(result.Errors);
 
         await _repository.SaveChangesAsync(cancellationToken);
         return Result<ExperienceProposalResponse>.Success(ExperienceProposalResponse.FromEntity(proposal));

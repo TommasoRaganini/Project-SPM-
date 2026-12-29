@@ -8,7 +8,9 @@ public class ExperienceProposalConfiguration : IEntityTypeConfiguration<Experien
 {
     public void Configure(EntityTypeBuilder<ExperienceProposal> builder)
     {
-        builder.ToTable("experience_proposals");
+        builder.ToTable("experience_proposals", table => table.HasCheckConstraint(
+            "CK_experience_proposals_CancellationDeadlineHours",
+            "\"CancellationDeadlineHours\" >= 0"));
 
         builder.HasKey(x => x.Id);
 
@@ -51,6 +53,9 @@ public class ExperienceProposalConfiguration : IEntityTypeConfiguration<Experien
             .IsRequired();
 
         builder.Property(x => x.DurationMinutes);
+
+        builder.Property(x => x.CancellationDeadlineHours)
+            .IsConcurrencyToken();
 
         builder.Property(x => x.SourceProposalId);
 

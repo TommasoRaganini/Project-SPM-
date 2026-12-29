@@ -1,10 +1,11 @@
+using System.Text.Json.Serialization;
 using Domain.Entities;
 
 namespace Application.DTOs.Requests;
 
 /// <summary>
 /// US08 AC02: Omitted fields keep their original values. Send null for duration
-/// or an empty list for time slots to remove them from the copy.
+/// or cancellation deadline, or an empty list for time slots to remove them from the copy.
 /// </summary>
 public class CopyExperienceProposalRequest
 {
@@ -18,6 +19,7 @@ public class CopyExperienceProposalRequest
     private readonly Edit<string?>? _pricingType;
     private readonly Edit<decimal?>? _price;
     private readonly Edit<int?>? _durationMinutes;
+    private readonly Edit<int?>? _cancellationDeadlineHours;
     private readonly Edit<IReadOnlyList<ExperienceTimeSlotRequest?>?>? _timeSlots;
 
     public string? Title { get => _title?.Value; init => _title = new(value); }
@@ -27,6 +29,14 @@ public class CopyExperienceProposalRequest
     public string? PricingType { get => _pricingType?.Value; init => _pricingType = new(value); }
     public decimal? Price { get => _price?.Value; init => _price = new(value); }
     public int? DurationMinutes { get => _durationMinutes?.Value; init => _durationMinutes = new(value); }
+
+    [JsonNumberHandling(JsonNumberHandling.Strict)]
+    public int? CancellationDeadlineHours
+    {
+        get => _cancellationDeadlineHours?.Value;
+        init => _cancellationDeadlineHours = new(value);
+    }
+
     public IReadOnlyList<ExperienceTimeSlotRequest?>? TimeSlots
     {
         get => _timeSlots?.Value;
@@ -44,5 +54,6 @@ public class CopyExperienceProposalRequest
         _timeSlots == null
             ? original.TimeSlots.Select(slot => new ExperienceTimeSlotRequest(
                 slot.Day.ToString(), slot.StartTime, slot.EndTime)).ToList()
-            : TimeSlots);
+            : TimeSlots,
+        _cancellationDeadlineHours == null ? original.CancellationDeadlineHours : CancellationDeadlineHours);
 }

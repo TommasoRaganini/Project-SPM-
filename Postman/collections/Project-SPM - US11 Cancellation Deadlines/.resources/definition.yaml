@@ -1,0 +1,10 @@
+$kind: collection
+description: "End-to-end Postman collection for US11 (AC01-AC07): optional cancellation deadlines, validation, ownership, approval, public catalog and tourist summary."
+variables:
+  baseUrl: http://localhost:5207
+  editorId: editor-us11
+  operatorId: operator-winery-11
+  otherOperatorId: operator-other-11
+  itineraryId: ""
+  segment1Id: ""
+  proposalId: ""

@@ -300,7 +300,8 @@ public class Itinerary
         Guid? sourceProposalId = null,
         DateTime? copiedAtUtc = null,
         DateTime? createdAtUtc = null,
-        IReadOnlyList<ExperienceTimeSlot>? timeSlots = null)
+        IReadOnlyList<ExperienceTimeSlot>? timeSlots = null,
+        int? cancellationDeadlineHours = null)
     {
         var targetCheck = ValidateProposalSubmission(segmentId);
         if (targetCheck.IsFailure)
@@ -322,7 +323,8 @@ public class Itinerary
             sourceProposalId,
             copiedAtUtc,
             createdAtUtc,
-            timeSlots);
+            timeSlots,
+            cancellationDeadlineHours);
 
         if (proposalResult.IsFailure)
         {

@@ -167,6 +167,16 @@ public interface IItineraryService
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// US11 AC04, AC07: Only the owner can change the deadline without triggering another review.
+    /// </summary>
+    Task<Result<ExperienceProposalResponse>> UpdateCancellationDeadlineAsync(
+        Guid itineraryId,
+        Guid proposalId,
+        UpdateCancellationDeadlineRequest request,
+        string authenticatedOperatorId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Approves a PendingApproval experience proposal as the responsible editor (US19 prerequisite for US09).
     /// </summary>
     Task<Result<ExperienceProposalResponse>> ApproveProposalAsync(

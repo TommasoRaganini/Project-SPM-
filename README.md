@@ -30,8 +30,8 @@ ProjectSPM.slnx
 │   └── Api/                    # Presentation layer (ASP.NET Core REST API, Swagger/OpenAPI)
 │       └── Controllers/        # ItinerariesController, ExperiencePackagesController
 ├── tests/
-│   ├── Domain.Tests/           # Unit and service test suite (218 automated tests)
-│   └── Api.IntegrationTests/   # ASP.NET Core + PostgreSQL integration test suite (37 tests)
+│   ├── Domain.Tests/           # Unit and service test suite (233 automated tests)
+│   └── Api.IntegrationTests/   # ASP.NET Core + PostgreSQL integration test suite (44 tests)
 └── Postman/
     ├── Itineraries_US01.postman_collection.json # Postman collection for US01
     ├── Itineraries_US02.postman_collection.json # Postman collection for US02
@@ -42,7 +42,8 @@ ProjectSPM.slnx
     ├── Itineraries_US07.postman_collection.json # Postman collection for US07
     ├── Itineraries_US08.postman_collection.json # Postman collection for US08
     ├── Itineraries_US09.postman_collection.json # Postman collection for US09
-    └── Itineraries_US10.postman_collection.json # Postman collection for US10
+    ├── Itineraries_US10.postman_collection.json # Postman collection for US10
+    └── Itineraries_US11.postman_collection.json # Postman collection for US11
 ```
 
 ### Key Patterns Applied
@@ -76,7 +77,7 @@ Run the unit, service and integration tests:
 ```bash
 dotnet test ProjectSPM.sln
 ```
-*The suite includes 255 tests (218 domain and service tests + 37 API and PostgreSQL integration tests).*
+*The suite includes 277 tests (233 domain and service tests + 44 API and PostgreSQL integration tests).*
 
 ### 3. Launch the Backend API
 Start the ASP.NET Core Web API:
@@ -154,6 +155,11 @@ Collections located in the `Postman/` directory:
   1. **Setup**: Creates and publishes an itinerary, opens participation, submits and approves 3 paid proposals, creates and approves package v1 (`40 EUR`).
   2. **Versioned Modification & Moderation**: Submits partial modification v2 (`AC01`, `AC02`), verifies second pending modification is rejected with `409 Conflict` (`AC06`), rejects v2 with reason while v1 stays active (`AC03`, `AC08`), submits v3 absorbing proposal 3, and approves v3 (archives v1).
   3. **Tourist Summary & AC07 Recovery**: Evaluates `POST /api/itineraries/public-catalog/{id}/personalization/summary` migrating v1 → v3 with `isModified: true`, previous/new price, updated cost, and auto-removed absorbed proposal (`AC04`, `AC05`). Withdraws proposal 1, submits fixing v4, approves v4, and confirms selectability is restored (`AC07`).
+
+- **`Itineraries_US11.postman_collection.json`**:
+  1. **Setup**: Creates and publishes an itinerary, opens participation and submits proposals with and without a cancellation deadline (`AC01`, `AC03`).
+  2. **Validation & Ownership**: Rejects invalid deadlines and unauthorized updates, then checks the original value in the copy preview (`AC02`, `AC07`).
+  3. **Approval & Tourist Summary**: Changes an approved deadline from 24 to 12 hours, checks the public catalog and summary, then sets zero hours and removes the deadline (`AC03`–`AC06`).
 
 ---
 
@@ -281,3 +287,16 @@ Collections located in the `Postman/` directory:
 | **AC06** | Only one modification can await approval per package. | `TrySavePackageModificationAsync` locks the package and checks the latest version number and status. A pending modification or a stale version number returns `409 Conflict`. A unique index also prevents multiple pending versions. |
 | **AC07** | Package made non-selectable because an included experience was withdrawn becomes selectable again when a fixing modification is approved. | `POST /api/itineraries/{id}/proposals/{proposalId}/withdraw` (`X-Operator-Id`) marks affected approved packages `RequiresUpdate = true`. Approving a valid replacement modification clears `RequiresUpdate` via `ClearRequiresUpdate()` and restores selectability. |
 | **AC08** | System retains author, date, time, and outcome of every version; only owning operator can modify the package. | Every `ExperiencePackageVersion` stores `AuthorOperatorId`, `CreatedAtUtc`, `ReviewedByEditorId`, `ReviewedAtUtc`, and `OutcomeReason`. Only the owner can request changes and only the responsible editor can approve or reject them (`403 Forbidden`). |
+
+### US11: Set an Experience Cancellation Deadline
+> *As an economic operator, I want to set a cancellation deadline for my experiences so that tourists know how long they can cancel before the experience starts.*
+
+| Criterion | Description | Implementation Details |
+|---|---|---|
+| **AC01** | Set a deadline in whole hours before the experience starts. | Supply `cancellationDeadlineHours` when submitting a proposal or use `PUT /api/itineraries/{id}/proposals/{proposalId}/cancellation-deadline` with `{"cancellationDeadlineHours": 24}`. Zero allows cancellation until the start. |
+| **AC02** | Reject negative, fractional or non-numeric values without changing the proposal. | JSON binding and domain validation return `400 Bad Request`. A PostgreSQL check constraint also rejects negative values. |
+| **AC03** | Without a deadline, cancellation is always allowed. | Omit the field on creation or explicitly send `null` to remove a deadline. Copies inherit the original value unless overridden. The PUT request requires the field. |
+| **AC04** | Changes preserve approval and appear on subsequent reads. | `ExperienceProposal.UpdateCancellationDeadline` uses `State.CanBeModifiedByOperator` for `PendingApproval` and `Approved` proposals and preserves the current state. |
+| **AC05** | Show the deadline in tourist details and the personalization summary. | `GET /api/itineraries/public-catalog/{id}` and `POST /api/itineraries/public-catalog/{id}/personalization/summary` expose the value for individual and packaged experiences. |
+| **AC06** | The deadline is informational only. | It leaves prices and package availability unchanged and triggers no bookings, payments or penalties. |
+| **AC07** | Only the owning operator can change a deadline. | The service checks `X-Operator-Id` against the proposal owner and returns `403 Forbidden` for missing or unauthorized operators. |

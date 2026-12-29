@@ -23,6 +23,8 @@ public class ExperienceProposal
     public ExperiencePricingType PricingType { get; private set; }
     public decimal Price { get; private set; }
     public int? DurationMinutes { get; private set; }
+    // US11 AC03: null means no deadline; zero means the start of the experience.
+    public int? CancellationDeadlineHours { get; private set; }
     public Guid? SourceProposalId { get; private set; }
     public DateTime? CopiedAtUtc { get; private set; }
     public ProposalStatus Status { get; private set; }
@@ -53,7 +55,8 @@ public class ExperienceProposal
         Guid? sourceProposalId = null,
         DateTime? copiedAtUtc = null,
         DateTime? createdAtUtc = null,
-        IReadOnlyList<ExperienceTimeSlot>? timeSlots = null)
+        IReadOnlyList<ExperienceTimeSlot>? timeSlots = null,
+        int? cancellationDeadlineHours = null)
     {
         var errors = new List<string>();
 
@@ -106,6 +109,10 @@ public class ExperienceProposal
         if (durationMinutes.HasValue && durationMinutes.Value <= 0)
             errors.Add("Duration in minutes must be a positive integer greater than zero.");
 
+        var deadline = ValidateCancellationDeadline(cancellationDeadlineHours);
+        if (deadline.IsFailure)
+            errors.AddRange(deadline.Errors);
+
         if (errors.Count > 0)
             return Result<ExperienceProposal>.Failure(errors);
 
@@ -122,6 +129,7 @@ public class ExperienceProposal
             PricingType = pricingType!.Value,
             Price = pricing.Value,
             DurationMinutes = durationMinutes,
+            CancellationDeadlineHours = deadline.Value,
             SourceProposalId = sourceProposalId,
             CopiedAtUtc = copiedAtUtc,
             CreatedAtUtc = createdAtUtc ?? DateTime.UtcNow
@@ -171,6 +179,27 @@ public class ExperienceProposal
 
         return Result<ExperienceProposal>.Success(this);
     }
+
+    /// <summary>
+    /// US11 AC01-AC04: Changing the cancellation deadline preserves the approval state.
+    /// </summary>
+    public Result<ExperienceProposal> UpdateCancellationDeadline(int? cancellationDeadlineHours)
+    {
+        if (!State.CanBeModifiedByOperator)
+            return Result<ExperienceProposal>.Failure("The proposal cannot be modified in its current state.");
+
+        var deadline = ValidateCancellationDeadline(cancellationDeadlineHours);
+        if (deadline.IsFailure)
+            return Result<ExperienceProposal>.Failure(deadline.Errors);
+
+        CancellationDeadlineHours = deadline.Value;
+        return Result<ExperienceProposal>.Success(this);
+    }
+
+    private static Result<int?> ValidateCancellationDeadline(int? hours) =>
+        hours < 0
+            ? Result<int?>.Failure("CancellationDeadlineHours must be a non-negative integer.")
+            : Result<int?>.Success(hours);
 
     private static Result<decimal> ValidatePrice(ExperiencePricingType? pricingType, decimal? price)
     {
