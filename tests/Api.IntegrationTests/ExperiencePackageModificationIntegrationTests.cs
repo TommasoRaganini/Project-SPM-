@@ -3,10 +3,12 @@ using System.Net.Http.Json;
 using Api.IntegrationTests.Fixtures;
 using Application.DTOs.Requests;
 using Application.DTOs.Responses;
+using Application.Interfaces;
 using Domain.Entities;
 using Domain.States;
 using FluentAssertions;
 using Infrastructure.Persistence;
+using Infrastructure.Repositories;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
 
@@ -212,6 +214,84 @@ public class ExperiencePackageModificationIntegrationTests
         versions.Single(v => v.VersionNumber == 2).Status.Should().Be(PackageVersionStatus.PendingApproval);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AC06_StaleModificationAfterReview_ShouldRejectTheReusedVersionNumber(bool approve)
+    {
+        var (itinerary, segment, p1, p2, _, _) = await SeedOpenItineraryWithFourApprovedProposalsAsync();
+        var ids = new[] { p1.Id, p2.Id };
+        var created = await SendAsync(HttpMethod.Post, $"/api/itineraries/{itinerary.Id}/segments/{segment.Id}/packages",
+            new CreateExperiencePackageRequest("Combo", 40m, ids), operatorId: OperatorId);
+        var package = (await created.Content.ReadFromJsonAsync<ExperiencePackageResponse>())!;
+        var path = $"/api/itineraries/{itinerary.Id}/packages/{package.Id}";
+        var first = await SendAsync(HttpMethod.Post, $"{path}/versions/{package.Versions.Single().Id}/approve", editorId: EditorId);
+        first.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // Both requests prepare version 2. The other request is reviewed before this one saves.
+        await using var db = new ApplicationDbContext(_options);
+        var repository = new ItineraryRepository(db);
+        var loaded = (await repository.GetByIdAsync(itinerary.Id))!;
+        var stale = loaded.RequestPackageModification(package.Id, OperatorId, "Stale", 31m, null);
+        stale.IsSuccess.Should().BeTrue();
+        var pending = stale.Value!.PendingVersion!;
+
+        var other = await SendAsync(HttpMethod.Post, $"{path}/modifications",
+            new ModifyExperiencePackageRequest(Price: 35m), operatorId: OperatorId);
+        other.StatusCode.Should().Be(HttpStatusCode.Created);
+        var v2 = (await other.Content.ReadFromJsonAsync<ExperiencePackageResponse>())!.Versions.Single(v => v.VersionNumber == 2);
+        var review = approve
+            ? await SendAsync(HttpMethod.Post, $"{path}/versions/{v2.Id}/approve", editorId: EditorId)
+            : await SendAsync(HttpMethod.Post, $"{path}/versions/{v2.Id}/reject",
+                new RejectPackageVersionRequest("Revise discount"), editorId: EditorId);
+        review.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var outcome = await repository.TrySavePackageModificationAsync(
+            itinerary.Id, package.Id, pending.VersionNumber, segment.Id, OperatorId, ids, pending.Price);
+        outcome.Should().Be(PackageSaveOutcome.PackageStateChanged);
+
+        await using var verify = new ApplicationDbContext(_options);
+        var versions = await verify.ExperiencePackageVersions.Where(v => v.PackageId == package.Id).ToListAsync();
+        versions.Should().HaveCount(2);
+        versions.Single(v => v.VersionNumber == 2).Price.Should().Be(35m);
+        versions.Single(v => v.Status == PackageVersionStatus.Approved).VersionNumber.Should().Be(approve ? 2 : 1);
+    }
+
+    [Fact]
+    public async Task AC04_Summary_ShouldRejectNullPackageEntries()
+    {
+        var (itinerary, _, _, _, _, _) = await SeedOpenItineraryWithFourApprovedProposalsAsync();
+        var path = $"/api/itineraries/public-catalog/{itinerary.Id}/personalization/summary";
+        var response = await _client.PostAsJsonAsync(path, new { selectedPackages = new object?[] { null } });
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await response.Content.ReadAsStringAsync()).Should().Contain("selectedPackages[0]");
+    }
+
+    [Fact]
+    public async Task AC04_Summary_ShouldRequireTheVersionChosenByTheTourist()
+    {
+        var (itinerary, segment, p1, p2, _, _) = await SeedOpenItineraryWithFourApprovedProposalsAsync();
+        var created = await SendAsync(HttpMethod.Post, $"/api/itineraries/{itinerary.Id}/segments/{segment.Id}/packages",
+            new CreateExperiencePackageRequest("Combo", 40m, new[] { p1.Id, p2.Id }), operatorId: OperatorId);
+        var package = (await created.Content.ReadFromJsonAsync<ExperiencePackageResponse>())!;
+        var path = $"/api/itineraries/{itinerary.Id}/packages/{package.Id}";
+        var first = await SendAsync(HttpMethod.Post, $"{path}/versions/{package.Versions.Single().Id}/approve", editorId: EditorId);
+        first.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var summaryPath = $"/api/itineraries/public-catalog/{itinerary.Id}/personalization/summary";
+        var response = await _client.PostAsJsonAsync(summaryPath, new { selectedPackages = new[] { new { packageId = package.Id } } });
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await response.Content.ReadAsStringAsync()).Should().Contain("selectedVersionNumber");
+
+        var valid = await _client.PostAsJsonAsync(summaryPath, new EvaluatePersonalizationSummaryRequest(
+            SelectedPackages: new[] { new SelectedPackageItemRequest(package.Id, 1) }));
+        valid.StatusCode.Should().Be(HttpStatusCode.OK);
+        var summary = (await valid.Content.ReadFromJsonAsync<TouristPersonalizationSummaryResponse>())!;
+        summary.SelectedPackages.Single().IsModified.Should().BeFalse();
+        summary.TotalCostPerPerson.Should().Be(40m);
+    }
+
     private Task<HttpResponseMessage> SendAsync(
         HttpMethod method,
         string path,
@@ -255,4 +335,3 @@ public class ExperiencePackageModificationIntegrationTests
         return (itinerary, seg, p1, p2, p3, p4);
     }
 }
-

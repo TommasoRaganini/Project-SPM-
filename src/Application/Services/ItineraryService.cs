@@ -694,9 +694,24 @@ public class ItineraryService : IItineraryService
             return Result<TouristPersonalizationSummaryResponse>.Failure("Itinerary not found.");
 
         var experienceIds = request?.SelectedExperienceIds ?? Array.Empty<Guid>();
-        var packages = (request?.SelectedPackages ?? Array.Empty<SelectedPackageItemRequest>())
-            .Select(p => new TouristPackageSelection(p.PackageId, p.SelectedVersionNumber))
-            .ToList();
+        var packages = new List<TouristPackageSelection>();
+        if (request?.SelectedPackages != null)
+        {
+            for (var index = 0; index < request.SelectedPackages.Count; index++)
+            {
+                var item = request.SelectedPackages[index];
+                if (item == null || item.PackageId == Guid.Empty)
+                    return Result<TouristPersonalizationSummaryResponse>.Failure(
+                        $"selectedPackages[{index}]: A valid packageId is required.");
+
+                // US10 AC04: Only the client knows which version the tourist originally selected.
+                if (item.SelectedVersionNumber <= 0)
+                    return Result<TouristPersonalizationSummaryResponse>.Failure(
+                        $"selectedPackages[{index}]: Provide the selectedVersionNumber from the catalog when the package was selected.");
+
+                packages.Add(new TouristPackageSelection(item.PackageId, item.SelectedVersionNumber));
+            }
+        }
 
         var evaluation = itinerary.EvaluateTouristSelection(experienceIds, packages);
         if (evaluation.IsFailure)

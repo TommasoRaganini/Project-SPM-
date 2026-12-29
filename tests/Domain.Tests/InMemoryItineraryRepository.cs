@@ -78,6 +78,7 @@ internal sealed class InMemoryItineraryRepository : IItineraryRepository
     public async Task<PackageSaveOutcome> TrySavePackageModificationAsync(
         Guid itineraryId,
         Guid packageId,
+        int newVersionNumber,
         Guid segmentId,
         string operatorId,
         IReadOnlyCollection<Guid> includedProposalIds,
@@ -94,6 +95,9 @@ internal sealed class InMemoryItineraryRepository : IItineraryRepository
 
         if (package.Versions.Count(v => v.Status == PackageVersionStatus.PendingApproval) > 1)
             return PackageSaveOutcome.PendingModificationAlreadyExists;
+
+        if (package.PendingVersion?.VersionNumber != newVersionNumber)
+            return PackageSaveOutcome.PackageStateChanged;
 
         var distinctIds = includedProposalIds.Distinct().ToHashSet();
         var matchingProposals = itinerary.Proposals

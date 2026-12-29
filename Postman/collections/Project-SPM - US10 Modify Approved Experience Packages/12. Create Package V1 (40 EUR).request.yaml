@@ -16,8 +16,8 @@ scripts:
   - type: afterResponse
     code: |-
       pm.test("201 Created", () => pm.response.to.have.status(201));
-      const data = pm.response.json();
-      pm.collectionVariables.set("packageId", data.id);
-      pm.collectionVariables.set("v1Id", data.versions[0].id);
+      const packageData = pm.response.json();
+      pm.collectionVariables.set("packageId", packageData.id);
+      pm.collectionVariables.set("v1Id", packageData.versions[0].id);
     language: text/javascript
 order: 12000

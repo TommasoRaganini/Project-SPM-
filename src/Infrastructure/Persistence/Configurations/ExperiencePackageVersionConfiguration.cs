@@ -15,6 +15,9 @@ public class ExperiencePackageVersionConfiguration : IEntityTypeConfiguration<Ex
         builder.Property(x => x.Id)
             .ValueGeneratedNever();
 
+        // US09 AC03: Detect edits made after the version was loaded for review.
+        builder.Property<uint>("xmin").IsRowVersion();
+
         builder.Property(x => x.PackageId)
             .IsRequired();
 

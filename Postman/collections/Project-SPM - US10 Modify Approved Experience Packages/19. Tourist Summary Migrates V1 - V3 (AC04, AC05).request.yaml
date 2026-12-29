@@ -15,10 +15,10 @@ scripts:
   - type: afterResponse
     code: |-
       pm.test("200 OK", () => pm.response.to.have.status(200));
-      const data = pm.response.json();
-      pm.test("Modified flag set", () => pm.expect(data.selectedPackages[0].isModified).to.eql(true));
-      pm.test("Previous price 40", () => pm.expect(data.selectedPackages[0].previousPrice).to.eql(40));
-      pm.test("Total cost 48", () => pm.expect(data.totalCostPerPerson).to.eql(48));
-      pm.test("Proposal 3 auto-removed", () => pm.expect(data.autoRemovedExperiences.length).to.eql(1));
+      const packageData = pm.response.json();
+      pm.test("Modified flag set", () => pm.expect(packageData.selectedPackages[0].isModified).to.eql(true));
+      pm.test("Previous price 40", () => pm.expect(packageData.selectedPackages[0].previousPrice).to.eql(40));
+      pm.test("Total cost 48", () => pm.expect(packageData.totalCostPerPerson).to.eql(48));
+      pm.test("Proposal 3 auto-removed", () => pm.expect(packageData.autoRemovedExperiences.length).to.eql(1));
     language: text/javascript
 order: 19000

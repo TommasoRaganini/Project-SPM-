@@ -280,4 +280,3 @@ public class US10_ExperiencePackageModificationDomainTests
         return proposal;
     }
 }
-

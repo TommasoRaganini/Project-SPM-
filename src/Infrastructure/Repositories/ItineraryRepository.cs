@@ -141,6 +141,19 @@ public class ItineraryRepository : IItineraryRepository
             return PackageSaveOutcome.IncludedProposalsChanged;
         }
 
+        // US09 AC03: Include the version in the concurrency check even when only its items changed.
+        // Removed items are tracked as deleted and no longer appear in version.Items.
+        var editedVersionIds = _context.ChangeTracker.Entries<ExperiencePackageVersionItem>()
+            .Where(item => item.State is EntityState.Added or EntityState.Deleted)
+            .Select(item => item.Entity.PackageVersionId)
+            .ToHashSet();
+
+        foreach (var version in _context.ChangeTracker.Entries<ExperiencePackageVersion>())
+        {
+            if (version.State == EntityState.Unchanged && editedVersionIds.Contains(version.Entity.Id))
+                version.Property(v => v.Name).IsModified = true;
+        }
+
         await _context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return PackageSaveOutcome.Saved;
@@ -153,6 +166,7 @@ public class ItineraryRepository : IItineraryRepository
     public async Task<PackageSaveOutcome> TrySavePackageModificationAsync(
         Guid itineraryId,
         Guid packageId,
+        int newVersionNumber,
         Guid segmentId,
         string operatorId,
         IReadOnlyCollection<Guid> includedProposalIds,
@@ -185,15 +199,24 @@ public class ItineraryRepository : IItineraryRepository
             return PackageSaveOutcome.PackageStateChanged;
         }
 
-        var existingPending = await _context.Database.SqlQuery<Guid>($"""
-            SELECT "Id" FROM experience_package_versions
-            WHERE "PackageId" = {packageId} AND "Status" = 'PendingApproval'
-            """).ToListAsync(cancellationToken);
+        // US10 AC06: Another request may have been submitted and reviewed since loading the package.
+        // Recheck the latest persisted version while holding the package lock.
+        var latest = await _context.ExperiencePackageVersions
+            .Where(v => v.PackageId == packageId)
+            .OrderByDescending(v => v.VersionNumber)
+            .Select(v => new { v.VersionNumber, v.Status })
+            .FirstOrDefaultAsync(cancellationToken);
 
-        if (existingPending.Count > 0)
+        if (latest?.Status == PackageVersionStatus.PendingApproval)
         {
             _context.ChangeTracker.Clear();
             return PackageSaveOutcome.PendingModificationAlreadyExists;
+        }
+
+        if (latest == null || latest.VersionNumber + 1 != newVersionNumber)
+        {
+            _context.ChangeTracker.Clear();
+            return PackageSaveOutcome.PackageStateChanged;
         }
 
         var distinctIds = includedProposalIds.Distinct().ToArray();

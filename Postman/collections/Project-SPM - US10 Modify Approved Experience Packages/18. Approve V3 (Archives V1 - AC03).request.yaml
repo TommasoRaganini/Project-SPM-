@@ -7,8 +7,8 @@ scripts:
   - type: afterResponse
     code: |-
       pm.test("200 OK", () => pm.response.to.have.status(200));
-      const data = pm.response.json();
-      pm.test("V3 active", () => pm.expect(data.currentVersionNumber).to.eql(3));
-      pm.test("V1 archived", () => pm.expect(data.versions.find(v => v.versionNumber === 1).status).to.eql("Archived"));
+      const packageData = pm.response.json();
+      pm.test("V3 active", () => pm.expect(packageData.currentVersionNumber).to.eql(3));
+      pm.test("V1 archived", () => pm.expect(packageData.versions.find(v => v.versionNumber === 1).status).to.eql("Archived"));
     language: text/javascript
 order: 18000

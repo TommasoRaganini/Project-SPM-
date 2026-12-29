@@ -15,10 +15,10 @@ scripts:
   - type: afterResponse
     code: |-
       pm.test("201 Created", () => pm.response.to.have.status(201));
-      const data = pm.response.json();
-      pm.test("V1 remains active", () => pm.expect(data.currentVersionNumber).to.eql(1));
-      pm.test("V2 pending", () => pm.expect(data.pendingVersionNumber).to.eql(2));
-      const v2 = data.versions.find(v => v.versionNumber === 2);
+      const packageData = pm.response.json();
+      pm.test("V1 remains active", () => pm.expect(packageData.currentVersionNumber).to.eql(1));
+      pm.test("V2 pending", () => pm.expect(packageData.pendingVersionNumber).to.eql(2));
+      const v2 = packageData.versions.find(v => v.versionNumber === 2);
       pm.collectionVariables.set("v2Id", v2.id);
     language: text/javascript
 order: 14000

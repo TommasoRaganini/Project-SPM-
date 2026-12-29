@@ -109,4 +109,3 @@ public record TouristPersonalizationSummaryResponse(
             "Cost of the selected optional experiences and packages per person. No booking or payment is performed.");
     }
 }
-

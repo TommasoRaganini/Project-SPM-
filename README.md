@@ -30,8 +30,8 @@ ProjectSPM.slnx
 │   └── Api/                    # Presentation layer (ASP.NET Core REST API, Swagger/OpenAPI)
 │       └── Controllers/        # ItinerariesController, ExperiencePackagesController
 ├── tests/
-│   ├── Domain.Tests/           # Unit and service test suite (217 automated tests)
-│   └── Api.IntegrationTests/   # ASP.NET Core + PostgreSQL HTTP integration test suite (28 tests)
+│   ├── Domain.Tests/           # Unit and service test suite (218 automated tests)
+│   └── Api.IntegrationTests/   # ASP.NET Core + PostgreSQL integration test suite (37 tests)
 └── Postman/
     ├── Itineraries_US01.postman_collection.json # Postman collection for US01
     ├── Itineraries_US02.postman_collection.json # Postman collection for US02
@@ -72,11 +72,11 @@ The database will be initialized on port `5432` with credentials:
 - **Database**: `itineraries_db`
 
 ### 2. Run the Automated Test Suite
-Execute the unit and domain tests:
+Run the unit, service and integration tests:
 ```bash
 dotnet test ProjectSPM.sln
 ```
-*All 245 tests (217 unit/domain tests + 28 HTTP integration tests) will execute and validate the system.*
+*The suite includes 255 tests (218 domain and service tests + 37 API and PostgreSQL integration tests).*
 
 ### 3. Launch the Backend API
 Start the ASP.NET Core Web API:
@@ -261,12 +261,12 @@ Collections located in the `Postman/` directory:
 | Criterion | Description | Implementation Details |
 |---|---|---|
 | **AC01** | Owning operator creates a package with a name and 2+ own `Approved` proposals on the same segment. | `POST /api/itineraries/{itineraryId}/segments/{segmentId}/packages` via `ExperiencePackagesController`. Uses `ExperiencePackage` + `ExperiencePackageVersion` (ready for US10 versioning) and enforces `Published` + `Open` participation with PostgreSQL `FOR SHARE` row locks. |
-| **AC02** | Package price is numeric, `> 0`, and `< sum` of included experiences; rejection indicates max allowed price. | `ExperiencePackageVersion.ValidatePrice` enforces `decimal(10,2)` precision, allows mixed `Free` + `Paid` if `sum > 0.01`, and reports `sum - 0.01` EUR as the maximum allowed price. |
-| **AC03** | Saved in `PendingApproval` status and follows editor moderation (US18, US19). | Version 1 starts in `PendingApprovalPackageVersionState` with audit/outcome fields ready for US10/US19. |
+| **AC02** | The price per person must be numeric, positive and lower than the sum of the included experiences. | For missing, non-numeric or invalid prices, the API returns `400 Bad Request` with the maximum allowed price (the lower of `sum - 0.01` and `99,999,999.99` EUR). If no positive discounted price is possible, the response explains why. |
+| **AC03** | New packages await editor approval (US18, US19). | Version 1 starts in `PendingApproval`. EF Core checks the PostgreSQL `xmin` value to detect edits between loading and saving an approval. |
 | **AC04** | Tourist selects/deselects approved package as a single choice; included experiences cannot also be selected individually. | `GET /api/itineraries/public-catalog/{id}` returns selectable packages in `Packages`; `Itinerary.EvaluateTouristSelection` enforces mutual exclusion. |
 | **AC05** | Total cost counts package price once; summary reports package and included experiences. | `PublicExperiencePackageResponse.IncludedExperiences` exposes included items and `EvaluateTouristSelection` counts package price exactly once. |
 | **AC06** | If an included experience is withdrawn or returned to `PendingApproval`, package is non-selectable until updated; existing selections flagged unavailable. | Persisted `RequiresUpdate` flag (with reason and timestamp) set via `Itinerary.MarkPackagesRequiringUpdateForProposal` (wired into US07 `UpdateProposalPriceAsync`), keeping the package non-selectable until explicitly updated and re-approved (US10 AC07 `ClearRequiresUpdate()`). Dynamic status/price checks remain as a safety net. `EvaluateTouristSelection` reports `UnavailablePackages`. |
-| **AC07** | Operator includes only own experiences; only owning operator can modify or delete. | Ownership enforced on all proposals and on `GET`/`PUT`/`DELETE` package endpoints (`403 Forbidden`). `PUT` edits `PendingApproval` in place; `DELETE` soft-deletes as `Withdrawn` (preserving history even when participation is `Closed`). |
+| **AC07** | Operators can include only their own experiences. Only the owner can edit or delete a package. | Unauthorized requests return `403 Forbidden`. `PUT` edits a pending version and returns `409 Conflict` if approval intervenes, even when only the experience list changes. `DELETE` marks the package as `Withdrawn` even when participation is closed. |
 
 ### US10: Modify an Approved Experience Package
 > *As an economic operator, I want to modify one of my already approved packages (name, price, included experiences), so that the offer stays up to date without being interrupted during the review.*
@@ -276,8 +276,8 @@ Collections located in the `Postman/` directory:
 | **AC01** | Owning operator modifies name, price, or included experiences of an approved package; US09 constraints apply. | `POST /api/itineraries/{itineraryId}/packages/{packageId}/modifications` (`X-Operator-Id`, requires `Published` + `Open` participation) supports partial updates inheriting omitted fields from the active `Approved` version and rejects no-op changes unless `RequiresUpdate` is true. |
 | **AC02** | Modification creates a new version in `PendingApproval`; previous version stays `Approved` and selectable until approved. | Creates version `N+1` in `PendingApproval` while `ActiveApprovedVersion` remains `Approved` and exposed in `GET /api/itineraries/public-catalog/{id}` (now including `versionNumber`). |
 | **AC03** | Editor approval replaces previous version (`Archived`, non-selectable); rejection keeps previous active with reason. | Minimal moderation endpoints on `ExperiencePackagesController` (`GET .../packages/moderation`, `POST .../versions/{versionId}/approve`, `POST .../versions/{versionId}/reject`, `X-Editor-Id`). Approval runs inside a PostgreSQL transaction with `FOR UPDATE`/`FOR SHARE` locks, archiving the previous version and saving before approving the new version. |
-| **AC04** | After replacement, tourist personalization migrates to the new version, flags modified with previous/new price, and uses new price in cost. | Stateless `POST /api/itineraries/public-catalog/{id}/personalization/summary` accepts `selectedPackages: [{ packageId, selectedVersionNumber }]`. Migrates archived version selections to active version, sets `isModified = true` with previous/new price, uses new price in `totalCostPerPerson`, and auto-removes individually selected experiences absorbed into a modified package. |
+| **AC04** | The summary flags a replaced package, shows both prices and uses the new price in the total. | For each entry in `selectedPackages`, send `packageId` and the original catalog `versionNumber` as `selectedVersionNumber` to `POST /api/itineraries/public-catalog/{id}/personalization/summary`. Missing versions and null entries return `400 Bad Request`. The summary uses the active version, sets `isModified` for replacements and removes individual selections now included in the package. |
 | **AC05** | Tourist can deselect the modified package like any other choice; no confirmation, booking, or payment required. | Removing the package from the summary request drops it cleanly with no confirmation/booking/payment side effects. |
-| **AC06** | Only one modification can be pending per package; further requests are rejected with an explanatory message. | Enforced by domain guard, `TrySavePackageModificationAsync`, and PostgreSQL partial unique index `IX_experience_package_versions_PackageId_Pending` (`409 Conflict`). `PUT .../packages/{packageId}` is also blocked once a package has an `Approved` version. |
+| **AC06** | Only one modification can await approval per package. | `TrySavePackageModificationAsync` locks the package and checks the latest version number and status. A pending modification or a stale version number returns `409 Conflict`. A unique index also prevents multiple pending versions. |
 | **AC07** | Package made non-selectable because an included experience was withdrawn becomes selectable again when a fixing modification is approved. | `POST /api/itineraries/{id}/proposals/{proposalId}/withdraw` (`X-Operator-Id`) marks affected approved packages `RequiresUpdate = true`. Approving a valid replacement modification clears `RequiresUpdate` via `ClearRequiresUpdate()` and restores selectability. |
-| **AC08** | System retains author, date, time, and outcome of every version; only owning operator can modify the package. | Every `ExperiencePackageVersion` stores `AuthorOperatorId`, `CreatedAtUtc`, `ReviewedByEditorId`, `ReviewedAtUtc`, and `OutcomeReason`. Ownership and responsible-editor authorization are enforced on all endpoints (`403 Forbidden`). |
+| **AC08** | System retains author, date, time, and outcome of every version; only owning operator can modify the package. | Every `ExperiencePackageVersion` stores `AuthorOperatorId`, `CreatedAtUtc`, `ReviewedByEditorId`, `ReviewedAtUtc`, and `OutcomeReason`. Only the owner can request changes and only the responsible editor can approve or reject them (`403 Forbidden`). |

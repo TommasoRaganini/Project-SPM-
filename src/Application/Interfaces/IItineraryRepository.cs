@@ -19,6 +19,7 @@ public interface IItineraryRepository
     Task<PackageSaveOutcome> TrySavePackageModificationAsync(
         Guid itineraryId,
         Guid packageId,
+        int newVersionNumber,
         Guid segmentId,
         string operatorId,
         IReadOnlyCollection<Guid> includedProposalIds,

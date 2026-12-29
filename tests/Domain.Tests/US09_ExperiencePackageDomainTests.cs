@@ -89,6 +89,19 @@ public class US09_ExperiencePackageDomainTests
 
         var result = itinerary.CreatePackage(seg1.Id, OperatorId, "Combo", price, new[] { p1.Id, p2.Id });
         result.IsFailure.Should().BeTrue();
+        result.Errors.Should().ContainSingle().Which.Should().Contain("49.99");
+    }
+
+    [Fact]
+    public void AC02_MaximumPrice_ShouldRespectDatabasePrecision()
+    {
+        var (itinerary, segment, _) = CreateOpenItineraryWithTwoSegments();
+        var first = AddApprovedProposal(itinerary, segment.Id, OperatorId, "Wine", ExperiencePricingType.Paid, 60_000_000m);
+        var second = AddApprovedProposal(itinerary, segment.Id, OperatorId, "Oil", ExperiencePricingType.Paid, 60_000_000m);
+
+        var result = ExperiencePackageVersion.ValidatePrice(110_000_000m, new[] { first, second });
+
+        result.Errors.Should().ContainSingle().Which.Should().Contain("Maximum price allowed is 99999999.99 EUR");
     }
 
     [Theory]

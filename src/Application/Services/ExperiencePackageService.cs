@@ -222,6 +222,7 @@ public class ExperiencePackageService : IExperiencePackageService
         var saveOutcome = await _repository.TrySavePackageModificationAsync(
             itinerary.Id,
             package.Id,
+            pending.VersionNumber,
             package.SegmentId,
             operatorId,
             includedIds,
