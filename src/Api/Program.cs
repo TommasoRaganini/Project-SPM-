@@ -28,6 +28,7 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
 {
     c.SchemaFilter<CancellationDeadlineFilter>();
+    c.SchemaFilter<PlannedVisitFilter>();
     c.OperationFilter<CancellationDeadlineFilter>();
     c.SwaggerDoc("v1", new()
     {

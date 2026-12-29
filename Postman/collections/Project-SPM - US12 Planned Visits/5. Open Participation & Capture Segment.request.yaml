@@ -1,0 +1,12 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/{{itineraryId}}/participation/open"
+method: POST
+headers:
+  X-Editor-Id: "{{editorId}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("200 OK", () => pm.response.to.have.status(200));
+      pm.collectionVariables.set("segment1Id", pm.response.json().segments[0].id);
+    language: text/javascript
+order: 5000

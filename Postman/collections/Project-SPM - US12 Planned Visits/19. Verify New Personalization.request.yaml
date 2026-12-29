@@ -1,0 +1,17 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/public-catalog/{{itineraryId}}/personalization/summary"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 200", () => pm.response.to.have.status(200));
+      pm.test("No stored warnings", () => pm.expect(pm.response.json().cancellationWarnings).to.eql([]));
+      pm.test("Empty selection", () => pm.expect(pm.response.json().selectedExperiences).to.eql([]));
+    language: text/javascript
+order: 19000

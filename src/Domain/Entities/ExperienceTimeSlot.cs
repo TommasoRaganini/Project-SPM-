@@ -15,6 +15,15 @@ public class ExperienceTimeSlot
 
     private ExperienceTimeSlot() { }
 
+    /// <summary>
+    /// US12 AC01: Compare the local visit time with the weekly slot, excluding the end time.
+    /// </summary>
+    public bool Contains(DateTimeOffset visit)
+    {
+        var time = TimeOnly.FromDateTime(visit.DateTime);
+        return visit.DayOfWeek == Day && time >= StartTime && time < EndTime;
+    }
+
     public static Result<ExperienceTimeSlot> Create(string? day, TimeOnly? startTime, TimeOnly? endTime)
     {
         if (!Enum.TryParse<DayOfWeek>(day, true, out var weekday) ||

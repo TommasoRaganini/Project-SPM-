@@ -1,0 +1,12 @@
+$kind: collection
+description: "End-to-end Postman collection for US12 (AC01-AC07): slot validation, cancellation expiry, deselection warnings and stateless personalization."
+variables:
+  baseUrl: http://localhost:5207
+  editorId: editor-us12
+  operatorId: operator-winery-12
+  visitDate: ""
+  nextDate: ""
+  wrongDay: ""
+  itineraryId: ""
+  segment1Id: ""
+  proposalId: ""

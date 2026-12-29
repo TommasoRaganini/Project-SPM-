@@ -13,7 +13,7 @@ public record SelectedPackageSummaryResponse(
     int? PreviousVersionNumber,
     decimal? PreviousPrice,
     string? PreviousName,
-    IReadOnlyList<PublicExperienceResponse> IncludedExperiences);
+    IReadOnlyList<SelectedExperienceSummaryResponse> IncludedExperiences);
 
 public record UnavailablePackageSummaryResponse(
     Guid PackageId,
@@ -26,6 +26,8 @@ public record AutoRemovedExperienceSummaryResponse(
     Guid CoveredByPackageId,
     string PackageName);
 
+public record CancellationWarningResponse(Guid ExperienceId, string Message);
+
 /// <summary>
 /// US10 AC04, AC05: Stateless tourist personalization summary including modified package tracking and cost calculation.
 /// </summary>
@@ -35,20 +37,21 @@ public record TouristPersonalizationSummaryResponse(
     string Theme,
     string Description,
     IReadOnlyList<ItineraryStopResponse> FixedStops,
-    IReadOnlyList<PublicExperienceResponse> SelectedExperiences,
+    IReadOnlyList<SelectedExperienceSummaryResponse> SelectedExperiences,
     IReadOnlyList<SelectedPackageSummaryResponse> SelectedPackages,
     IReadOnlyList<UnavailablePackageSummaryResponse> UnavailablePackages,
     IReadOnlyList<AutoRemovedExperienceSummaryResponse> AutoRemovedExperiences,
     decimal TotalCostPerPerson,
     string Currency,
-    string CostQualification)
+    string CostQualification,
+    IReadOnlyList<CancellationWarningResponse> CancellationWarnings)
 {
     public static TouristPersonalizationSummaryResponse FromEvaluation(
         Itinerary itinerary,
-        TouristSelectionEvaluation evaluation)
+        TouristSelectionEvaluation evaluation,
+        IReadOnlyDictionary<Guid, SelectedExperienceSummaryResponse> experiences,
+        IReadOnlyList<CancellationWarningResponse> warnings)
     {
-        var proposalsById = itinerary.Proposals.ToDictionary(p => p.Id);
-
         var fixedStops = itinerary.GetOrderedStops()
             .Select(stop => new ItineraryStopResponse
             {
@@ -62,9 +65,7 @@ public record TouristPersonalizationSummaryResponse(
             }).ToList();
 
         var selectedExperiences = evaluation.SelectedExperienceIds
-            .Select(id => proposalsById.TryGetValue(id, out var proposal) ? proposal : null)
-            .Where(p => p != null)
-            .Select(p => PublicExperienceResponse.FromEntity(p!))
+            .Select(id => experiences[id])
             .ToList();
 
         var selectedPackages = evaluation.SelectedPackages
@@ -79,9 +80,7 @@ public record TouristPersonalizationSummaryResponse(
                 pkg.PreviousPrice,
                 pkg.PreviousName,
                 pkg.IncludedProposalIds
-                    .Select(id => proposalsById.TryGetValue(id, out var proposal) ? proposal : null)
-                    .Where(p => p != null)
-                    .Select(p => PublicExperienceResponse.FromEntity(p!))
+                    .Select(id => experiences[id])
                     .ToList()))
             .ToList();
 
@@ -106,6 +105,7 @@ public record TouristPersonalizationSummaryResponse(
             autoRemovedExperiences,
             evaluation.TotalCost,
             "EUR",
-            "Cost of the selected optional experiences and packages per person. No booking or payment is performed.");
+            "Cost of the selected optional experiences and packages per person. No booking or payment is performed.",
+            warnings);
     }
 }

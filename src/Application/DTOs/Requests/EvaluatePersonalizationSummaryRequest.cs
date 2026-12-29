@@ -6,4 +6,6 @@ public record SelectedPackageItemRequest(
 
 public record EvaluatePersonalizationSummaryRequest(
     IReadOnlyList<Guid>? SelectedExperienceIds = null,
-    IReadOnlyList<SelectedPackageItemRequest?>? SelectedPackages = null);
+    IReadOnlyList<SelectedPackageItemRequest?>? SelectedPackages = null,
+    IReadOnlyList<PlannedVisitRequest?>? PlannedVisits = null,
+    IReadOnlyList<PlannedVisitRequest?>? DeselectedVisits = null);

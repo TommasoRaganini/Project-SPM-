@@ -10,10 +10,12 @@ namespace Application.Services;
 public class ItineraryService : IItineraryService
 {
     private readonly IItineraryRepository _repository;
+    private readonly TimeProvider _clock;
 
-    public ItineraryService(IItineraryRepository repository)
+    public ItineraryService(IItineraryRepository repository, TimeProvider? clock = null)
     {
         _repository = repository;
+        _clock = clock ?? TimeProvider.System;
     }
 
     public async Task<Result<ItineraryResponse>> CreateDraftAsync(
@@ -747,8 +749,108 @@ public class ItineraryService : IItineraryService
         if (evaluation.IsFailure)
             return Result<TouristPersonalizationSummaryResponse>.Failure(evaluation.Errors);
 
+        return EvaluateVisits(itinerary, evaluation.Value!, packages, request, _clock.GetUtcNow());
+    }
+
+    /// <summary>
+    /// US12 AC04, AC07: Resolve visits against the current package versions without saving any dates.
+    /// </summary>
+    private static Result<TouristPersonalizationSummaryResponse> EvaluateVisits(
+        Itinerary itinerary,
+        TouristSelectionEvaluation selection,
+        IReadOnlyList<TouristPackageSelection> packages,
+        EvaluatePersonalizationSummaryRequest? request,
+        DateTimeOffset now)
+    {
+        var proposals = itinerary.Proposals.ToDictionary(p => p.Id);
+        var selectedIds = selection.SelectedExperienceIds
+            .Concat(selection.SelectedPackages.SelectMany(p => p.IncludedProposalIds))
+            .ToHashSet();
+        var dates = new Dictionary<Guid, DateTimeOffset>();
+        HashSet<Guid>? originalPackageItems = null;
+        foreach (var item in request?.PlannedVisits ?? Array.Empty<PlannedVisitRequest?>())
+        {
+            if (item == null)
+                return Result<TouristPersonalizationSummaryResponse>.Failure("A planned visit is required.");
+            if (!dates.TryAdd(item.ExperienceId, item.PlannedDateTime))
+                return Result<TouristPersonalizationSummaryResponse>.Failure(
+                    "Only one visit per experience can be planned.");
+
+            if (!selectedIds.Contains(item.ExperienceId))
+            {
+                // A package can change or become unavailable between two summary requests.
+                originalPackageItems ??= GetOriginalPackageItems(itinerary, packages);
+                if (!originalPackageItems.Contains(item.ExperienceId))
+                    return Result<TouristPersonalizationSummaryResponse>.Failure(
+                        "Each planned visit must reference a selected experience.");
+            }
+        }
+
+        var experiences = new Dictionary<Guid, SelectedExperienceSummaryResponse>();
+        foreach (var id in selectedIds)
+        {
+            var visit = PlannedVisit.Evaluate(proposals[id], dates.TryGetValue(id, out var date) ? date : null, now);
+            if (visit.IsFailure)
+                return Result<TouristPersonalizationSummaryResponse>.Failure(
+                    $"Experience '{id}': {visit.Errors[0]}");
+            experiences.Add(id, SelectedExperienceSummaryResponse.FromVisit(proposals[id], visit.Value!));
+        }
+
+        var warnings = EvaluateDeselections(request?.DeselectedVisits, proposals, selectedIds, now);
+        if (warnings.IsFailure)
+            return Result<TouristPersonalizationSummaryResponse>.Failure(warnings.Errors);
+
         return Result<TouristPersonalizationSummaryResponse>.Success(
-            TouristPersonalizationSummaryResponse.FromEvaluation(itinerary, evaluation.Value!));
+            TouristPersonalizationSummaryResponse.FromEvaluation(itinerary, selection, experiences, warnings.Value!));
+    }
+
+    /// <summary>
+    /// US12 AC04: Only dates from the original, publicly selectable package version can become obsolete.
+    /// </summary>
+    private static HashSet<Guid> GetOriginalPackageItems(
+        Itinerary itinerary, IReadOnlyList<TouristPackageSelection> packages)
+    {
+        var versions = packages.DistinctBy(p => p.PackageId)
+            .ToDictionary(p => p.PackageId, p => p.SelectedVersionNumber);
+        var ids = new HashSet<Guid>();
+        foreach (var package in itinerary.Packages)
+        {
+            if (!versions.TryGetValue(package.Id, out var number))
+                continue;
+
+            var version = package.Versions.SingleOrDefault(v => v.VersionNumber == number);
+            // Operators can also withdraw pending versions that were never selectable.
+            if (version?.Status is PackageVersionStatus.Approved or PackageVersionStatus.Archived ||
+                (version?.Status == PackageVersionStatus.Withdrawn && version.ReviewedAtUtc.HasValue))
+                ids.UnionWith(version.Items.Select(i => i.ProposalId));
+        }
+        return ids;
+    }
+
+    /// <summary>
+    /// US12 AC05: A withdrawn experience can still be removed from a previous selection.
+    /// </summary>
+    private static Result<IReadOnlyList<CancellationWarningResponse>> EvaluateDeselections(
+        IReadOnlyList<PlannedVisitRequest?>? removed,
+        IReadOnlyDictionary<Guid, ExperienceProposal> proposals,
+        IReadOnlySet<Guid> selectedIds,
+        DateTimeOffset now)
+    {
+        var warnings = new List<CancellationWarningResponse>();
+        var removedIds = new HashSet<Guid>();
+        foreach (var item in removed ?? Array.Empty<PlannedVisitRequest?>())
+        {
+            if (item == null || selectedIds.Contains(item.ExperienceId) || !removedIds.Add(item.ExperienceId) ||
+                !proposals.TryGetValue(item.ExperienceId, out var proposal))
+                return Result<IReadOnlyList<CancellationWarningResponse>>.Failure(
+                    "Each deselected visit must reference a distinct experience on this itinerary outside the selection.");
+
+            if (PlannedVisit.HasExpired(proposal, item.PlannedDateTime, now))
+                warnings.Add(new CancellationWarningResponse(item.ExperienceId,
+                    SelectedExperienceSummaryResponse.ExpiredMessage));
+        }
+
+        return Result<IReadOnlyList<CancellationWarningResponse>>.Success(warnings);
     }
 
     private static ExperiencePricingType? ParsePricingType(string? value)

@@ -1,0 +1,27 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/public-catalog/{{itineraryId}}/personalization/summary"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "selectedExperienceIds": [
+        "{{proposalId}}"
+      ],
+      "plannedVisits": [
+        {
+          "experienceId": "{{proposalId}}",
+          "plannedDateTime": "{{visitDate}}T09:00:00+02:00"
+        }
+      ]
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 200", () => pm.response.to.have.status(200));
+      pm.test("cancellationStatus", () => pm.expect(pm.response.json().selectedExperiences[0].cancellationStatus).to.eql("Cancellation still possible"));
+      pm.test("cancellationExpiry", () => pm.expect(pm.response.json().selectedExperiences[0].cancellationExpiry).to.eql(null));
+    language: text/javascript
+order: 21000

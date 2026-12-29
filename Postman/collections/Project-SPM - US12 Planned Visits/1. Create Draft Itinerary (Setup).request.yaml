@@ -1,0 +1,22 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries"
+method: POST
+headers:
+  X-Editor-Id: "{{editorId}}"
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "title": "Chianti Wine Route",
+      "theme": "Food & Wine",
+      "description": "Route for testing US12 visit planning.",
+      "geographicalArea": "Chianti, Tuscany"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 201 Created", () => pm.response.to.have.status(201));
+      pm.collectionVariables.set("itineraryId", pm.response.json().id);
+    language: text/javascript
+order: 1000

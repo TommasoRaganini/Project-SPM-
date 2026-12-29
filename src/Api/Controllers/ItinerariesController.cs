@@ -694,7 +694,7 @@ public class ItinerariesController : ControllerBase
     }
 
     /// <summary>
-    /// Evaluates a stateless tourist personalization summary including modified package migration and cost (US10 AC04, AC05).
+    /// Evaluates the current selection, package changes, cost and planned visits (US10, US12).
     /// </summary>
     [HttpPost("public-catalog/{id:guid}/personalization/summary")]
     [ProducesResponseType(typeof(TouristPersonalizationSummaryResponse), StatusCodes.Status200OK)]
