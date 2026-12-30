@@ -1,0 +1,673 @@
+{
+  "info": {
+    "name": "Project-SPM - US12 Planned Visits",
+    "description": "End-to-end Postman collection for US12 (AC01-AC07): slot validation, cancellation expiry, deselection warnings and stateless personalization.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. Create Draft Itinerary (Setup)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Editor-Id",
+            "value": "{{editorId}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Chianti Wine Route\",\n  \"theme\": \"Food & Wine\",\n  \"description\": \"Route for testing US12 visit planning.\",\n  \"geographicalArea\": \"Chianti, Tuscany\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 201 Created\", () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set(\"itineraryId\", pm.response.json().id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Add Stop 1 (Setup)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Editor-Id",
+            "value": "{{editorId}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/stops",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Greve in Chianti\",\n  \"description\": \"Start stop.\",\n  \"latitude\": 43.5844,\n  \"longitude\": 11.3164\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"201 Created\", () => pm.response.to.have.status(201));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Add Stop 2",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Editor-Id",
+            "value": "{{editorId}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/stops",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Radda in Chianti\",\n  \"description\": \"End stop.\",\n  \"latitude\": 43.4858,\n  \"longitude\": 11.3755\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"201 Created\", () => pm.response.to.have.status(201));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Publish Itinerary",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Editor-Id",
+            "value": "{{editorId}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/publish"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"200 OK\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Open Participation & Capture Segment",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Editor-Id",
+            "value": "{{editorId}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/participation/open"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+              "pm.collectionVariables.set(\"segment1Id\", pm.response.json().segments[0].id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Submit Monday Wine Tasting",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Operator-Id",
+            "value": "{{operatorId}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/segments/{{segment1Id}}/proposals",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Wine Tasting\",\n  \"description\": \"Guided tasting of Chianti Classico.\",\n  \"latitude\": 43.55,\n  \"longitude\": 11.33,\n  \"pricingType\": \"Paid\",\n  \"price\": 20,\n  \"timeSlots\": [\n    {\n      \"day\": \"Monday\",\n      \"startTime\": \"09:00\",\n      \"endTime\": \"10:00\"\n    }\n  ],\n  \"cancellationDeadlineHours\": 24\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set(\"proposalId\", pm.response.json().id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Approve Proposal and Prepare Dates",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Editor-Id",
+            "value": "{{editorId}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposalId}}/approve"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "const monday = new Date();",
+              "monday.setUTCDate(monday.getUTCDate() + 8 + (7 - monday.getUTCDay()) % 7);",
+              "pm.collectionVariables.set(\"visitDate\", monday.toISOString().slice(0, 10));",
+              "monday.setUTCDate(monday.getUTCDate() + 1);",
+              "pm.collectionVariables.set(\"wrongDay\", monday.toISOString().slice(0, 10));",
+              "monday.setUTCDate(monday.getUTCDate() + 6);",
+              "pm.collectionVariables.set(\"nextDate\", monday.toISOString().slice(0, 10));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "8. Plan at Slot Start",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/public-catalog/{{itineraryId}}/personalization/summary",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"selectedExperienceIds\": [\n    \"{{proposalId}}\"\n  ],\n  \"plannedVisits\": [\n    {\n      \"experienceId\": \"{{proposalId}}\",\n      \"plannedDateTime\": \"{{visitDate}}T09:00:00+02:00\"\n    }\n  ]\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Expiry is 24 hours before the visit\", () => pm.expect(Date.parse(pm.response.json().selectedExperiences[0].cancellationExpiry)).to.eql(Date.parse(pm.collectionVariables.get(\"visitDate\") + \"T09:00:00+02:00\") - 86400000));",
+              "pm.test(\"cancellationStatus\", () => pm.expect(pm.response.json().selectedExperiences[0].cancellationStatus).to.eql(\"Cancellation still possible\"));",
+              "pm.test(\"Total cost\", () => pm.expect(pm.response.json().totalCostPerPerson).to.eql(20));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "9. Change Visit Date",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/public-catalog/{{itineraryId}}/personalization/summary",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"selectedExperienceIds\": [\n    \"{{proposalId}}\"\n  ],\n  \"plannedVisits\": [\n    {\n      \"experienceId\": \"{{proposalId}}\",\n      \"plannedDateTime\": \"{{nextDate}}T09:00:00+02:00\"\n    }\n  ]\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Expiry is 24 hours before the visit\", () => pm.expect(Date.parse(pm.response.json().selectedExperiences[0].cancellationExpiry)).to.eql(Date.parse(pm.collectionVariables.get(\"nextDate\") + \"T09:00:00+02:00\") - 86400000));",
+              "pm.test(\"cancellationStatus\", () => pm.expect(pm.response.json().selectedExperiences[0].cancellationStatus).to.eql(\"Cancellation still possible\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10. Remove Visit Date",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/public-catalog/{{itineraryId}}/personalization/summary",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"selectedExperienceIds\": [\n    \"{{proposalId}}\"\n  ]\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"plannedDateTime\", () => pm.expect(pm.response.json().selectedExperiences[0].plannedDateTime).to.eql(null));",
+              "pm.test(\"cancellationExpiry\", () => pm.expect(pm.response.json().selectedExperiences[0].cancellationExpiry).to.eql(null));",
+              "pm.test(\"cancellationStatus\", () => pm.expect(pm.response.json().selectedExperiences[0].cancellationStatus).to.eql(null));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11. Reject Wrong Day",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/public-catalog/{{itineraryId}}/personalization/summary",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"selectedExperienceIds\": [\n    \"{{proposalId}}\"\n  ],\n  \"plannedVisits\": [\n    {\n      \"experienceId\": \"{{proposalId}}\",\n      \"plannedDateTime\": \"{{wrongDay}}T09:00:00+02:00\"\n    }\n  ]\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "12. Reject Slot End",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/public-catalog/{{itineraryId}}/personalization/summary",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"selectedExperienceIds\": [\n    \"{{proposalId}}\"\n  ],\n  \"plannedVisits\": [\n    {\n      \"experienceId\": \"{{proposalId}}\",\n      \"plannedDateTime\": \"{{visitDate}}T10:00:00+02:00\"\n    }\n  ]\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "13. Reject Past Date",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/public-catalog/{{itineraryId}}/personalization/summary",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"selectedExperienceIds\": [\n    \"{{proposalId}}\"\n  ],\n  \"plannedVisits\": [\n    {\n      \"experienceId\": \"{{proposalId}}\",\n      \"plannedDateTime\": \"2020-01-06T09:00:00+02:00\"\n    }\n  ]\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "14. Reject Duplicate Visit",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/public-catalog/{{itineraryId}}/personalization/summary",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"selectedExperienceIds\": [\n    \"{{proposalId}}\"\n  ],\n  \"plannedVisits\": [\n    {\n      \"experienceId\": \"{{proposalId}}\",\n      \"plannedDateTime\": \"{{visitDate}}T09:00:00+02:00\"\n    },\n    {\n      \"experienceId\": \"{{proposalId}}\",\n      \"plannedDateTime\": \"{{visitDate}}T09:00:00+02:00\"\n    }\n  ]\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "15. Reject Unselected Experience",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/public-catalog/{{itineraryId}}/personalization/summary",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"plannedVisits\": [\n    {\n      \"experienceId\": \"{{proposalId}}\",\n      \"plannedDateTime\": \"{{visitDate}}T09:00:00+02:00\"\n    }\n  ]\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "16. Set 20 Day Deadline",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "X-Operator-Id",
+            "value": "{{operatorId}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposalId}}/cancellation-deadline",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"cancellationDeadlineHours\": 480\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "17. Show Expired Deadline",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/public-catalog/{{itineraryId}}/personalization/summary",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"selectedExperienceIds\": [\n    \"{{proposalId}}\"\n  ],\n  \"plannedVisits\": [\n    {\n      \"experienceId\": \"{{proposalId}}\",\n      \"plannedDateTime\": \"{{visitDate}}T09:00:00+02:00\"\n    }\n  ]\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"cancellationStatus\", () => pm.expect(pm.response.json().selectedExperiences[0].cancellationStatus).to.eql(\"Cancellation deadline expired\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "18. Deselect After Expiry",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/public-catalog/{{itineraryId}}/personalization/summary",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"deselectedVisits\": [\n    {\n      \"experienceId\": \"{{proposalId}}\",\n      \"plannedDateTime\": \"{{visitDate}}T09:00:00+02:00\"\n    }\n  ]\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Warning\", () => pm.expect(pm.response.json().cancellationWarnings[0].message).to.eql(\"Cancellation deadline expired\"));",
+              "pm.test(\"No selected experiences\", () => pm.expect(pm.response.json().selectedExperiences).to.eql([]));",
+              "pm.test(\"Zero cost\", () => pm.expect(pm.response.json().totalCostPerPerson).to.eql(0));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "19. Verify New Personalization",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/public-catalog/{{itineraryId}}/personalization/summary",
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"No stored warnings\", () => pm.expect(pm.response.json().cancellationWarnings).to.eql([]));",
+              "pm.test(\"Empty selection\", () => pm.expect(pm.response.json().selectedExperiences).to.eql([]));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "20. Clear Deadline",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "X-Operator-Id",
+            "value": "{{operatorId}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposalId}}/cancellation-deadline",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"cancellationDeadlineHours\": null\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "21. Verify Unlimited Cancellation",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/public-catalog/{{itineraryId}}/personalization/summary",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"selectedExperienceIds\": [\n    \"{{proposalId}}\"\n  ],\n  \"plannedVisits\": [\n    {\n      \"experienceId\": \"{{proposalId}}\",\n      \"plannedDateTime\": \"{{visitDate}}T09:00:00+02:00\"\n    }\n  ]\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"cancellationStatus\", () => pm.expect(pm.response.json().selectedExperiences[0].cancellationStatus).to.eql(\"Cancellation still possible\"));",
+              "pm.test(\"cancellationExpiry\", () => pm.expect(pm.response.json().selectedExperiences[0].cancellationExpiry).to.eql(null));"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5207"
+    },
+    {
+      "key": "editorId",
+      "value": "editor-us12"
+    },
+    {
+      "key": "operatorId",
+      "value": "operator-winery-12"
+    },
+    {
+      "key": "visitDate",
+      "value": ""
+    },
+    {
+      "key": "nextDate",
+      "value": ""
+    },
+    {
+      "key": "wrongDay",
+      "value": ""
+    },
+    {
+      "key": "itineraryId",
+      "value": ""
+    },
+    {
+      "key": "segment1Id",
+      "value": ""
+    },
+    {
+      "key": "proposalId",
+      "value": ""
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposalId}}/approve"
+method: POST
+headers:
+  X-Editor-Id: "{{editorId}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 200", () => pm.response.to.have.status(200));
+      const monday = new Date();
+      monday.setUTCDate(monday.getUTCDate() + 8 + (7 - monday.getUTCDay()) % 7);
+      pm.collectionVariables.set("visitDate", monday.toISOString().slice(0, 10));
+      monday.setUTCDate(monday.getUTCDate() + 1);
+      pm.collectionVariables.set("wrongDay", monday.toISOString().slice(0, 10));
+      monday.setUTCDate(monday.getUTCDate() + 6);
+      pm.collectionVariables.set("nextDate", monday.toISOString().slice(0, 10));
+    language: text/javascript
+order: 7000

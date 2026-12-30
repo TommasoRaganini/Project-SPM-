@@ -30,8 +30,8 @@ ProjectSPM.slnx
 │   └── Api/                    # Presentation layer (ASP.NET Core REST API, Swagger/OpenAPI)
 │       └── Controllers/        # ItinerariesController, ExperiencePackagesController
 ├── tests/
-│   ├── Domain.Tests/           # Unit and service test suite (243 automated tests)
-│   └── Api.IntegrationTests/   # ASP.NET Core + PostgreSQL integration test suite (51 tests)
+│   ├── Domain.Tests/           # Unit and service test suite (268 automated tests)
+│   └── Api.IntegrationTests/   # ASP.NET Core + PostgreSQL integration test suite (68 tests)
 └── Postman/
     ├── Itineraries_US01.postman_collection.json # Postman collection for US01
     ├── Itineraries_US02.postman_collection.json # Postman collection for US02
@@ -43,7 +43,8 @@ ProjectSPM.slnx
     ├── Itineraries_US08.postman_collection.json # Postman collection for US08
     ├── Itineraries_US09.postman_collection.json # Postman collection for US09
     ├── Itineraries_US10.postman_collection.json # Postman collection for US10
-    └── Itineraries_US11.postman_collection.json # Postman collection for US11
+    ├── Itineraries_US11.postman_collection.json # Postman collection for US11
+    └── Itineraries_US12.postman_collection.json # Postman collection for US12
 ```
 
 ### Key Patterns Applied
@@ -77,7 +78,7 @@ Run the unit, service and integration tests:
 ```bash
 dotnet test ProjectSPM.sln
 ```
-*The suite includes 294 tests (243 domain and service tests + 51 API and PostgreSQL integration tests).*
+*The suite includes 336 tests (268 domain and service tests + 68 API and PostgreSQL integration tests).*
 
 ### 3. Launch the Backend API
 Start the ASP.NET Core Web API:
@@ -160,6 +161,11 @@ Collections located in the `Postman/` directory:
   1. **Setup**: Creates and publishes an itinerary, opens participation and submits proposals with and without a cancellation deadline (`AC01`, `AC03`).
   2. **Validation & Ownership**: Rejects invalid deadlines and unauthorized updates, then checks the original value in the copy preview (`AC02`, `AC07`).
   3. **Approval & Tourist Summary**: Changes an approved deadline from 24 to 12 hours, checks the public catalog and summary, then sets zero hours and removes the deadline (`AC03`–`AC06`).
+
+- **`Itineraries_US12.postman_collection.json`**:
+  1. **Setup**: Creates and publishes an itinerary, opens participation and approves a Monday wine tasting with a 24-hour cancellation deadline. The collection calculates future visit dates at runtime.
+  2. **Planning & Validation**: Plans, reschedules and clears a visit. Checks the expiry and rejects invalid slots, past dates, duplicate visits and unselected experiences (`AC01`–`AC04`, `AC06`).
+  3. **Deselection & New Personalization**: Checks the warning after expiry, verifies that removal resets the cost and confirms that later requests retain no dates or warnings. Clears the deadline and verifies unlimited cancellation (`AC02`, `AC05`, `AC07`).
 
 ---
 
@@ -300,3 +306,16 @@ Collections located in the `Postman/` directory:
 | **AC05** | Show the deadline in tourist details and the personalization summary. | `GET /api/itineraries/public-catalog/{id}` and `POST /api/itineraries/public-catalog/{id}/personalization/summary` expose the value for individual and packaged experiences. |
 | **AC06** | The deadline is informational only. | It leaves prices and package availability unchanged and triggers no bookings, payments or penalties. |
 | **AC07** | Only the owning operator can change a deadline. | The service checks `X-Operator-Id` against the proposal owner and returns `403 Forbidden` for missing or unauthorized operators. |
+
+### US12: Plan Visits and Check Cancellation Deadlines
+> *As a tourist, I want to indicate the planned date and time of my visit and know until when I can cancel each selected experience, so that I know how long I can change my choices.*
+
+| Criterion | Description | Implementation Details |
+|---|---|---|
+| **AC01** | Plan a visit for an individual or packaged experience. | `POST /api/itineraries/public-catalog/{id}/personalization/summary` accepts optional `plannedVisits` entries with `experienceId` and `plannedDateTime` (e.g. `2030-01-07T09:00:00+02:00`). Use an explicit UTC offset or `Z`. The local weekday and time must match a US07 slot if defined, including its start and excluding its end. |
+| **AC02** | Calculate the cancellation expiry. | `PlannedVisit` subtracts the US11 deadline in hours from the planned start. Zero hours means expiry at the start. Without a deadline, cancellation is always possible and the expiry is `null`. |
+| **AC03** | Report the current cancellation status. | The status is `Cancellation still possible` up to and including the expiry, then `Cancellation deadline expired`. The service reads the clock once per summary. |
+| **AC04** | Show visit details in the summary. | Each selected experience and each included package experience returns `plannedDateTime`, `cancellationExpiry` and `cancellationStatus`. With a deadline but no planned date, expiry and status are `null`. When a package changes or becomes unavailable, dates for experiences that remain selected are kept. Dates for items lost from the originally selected version are ignored. |
+| **AC05** | Allow deselection even after expiry. | Remove the experience or package from the selection and send its previous visit dates in `deselectedVisits` using the same entry format. The response lists expired visits in `cancellationWarnings` and excludes removed items from the total, even if an operator has since withdrawn an experience. |
+| **AC06** | Reject past dates and recalculate after edits. | A past date in `plannedVisits` returns `400 Bad Request`. Replace a visit to reschedule it or omit its entry to clear the date while keeping the experience selected. |
+| **AC07** | Keep dates within the current personalization. | The client supplies the current selection and dates on each request. The service stores no visit data and the public catalog contains no personal dates. |
