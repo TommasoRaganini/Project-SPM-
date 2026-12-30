@@ -91,6 +91,45 @@ public class US12_PlannedVisitServiceTests
     }
 
     [Fact]
+    public async Task AC01_EmptyExperienceIds_ShouldFailAsInvalidSelection()
+    {
+        var emptyVisit = new PlannedVisitRequest(Guid.Empty, _now);
+        var result = await _service.EvaluatePersonalizationSummaryAsync(_itinerary.Id,
+            new(new[] { _tour.Id }, PlannedVisits: new[] { emptyVisit, emptyVisit }));
+
+        result.IsFailure.Should().BeTrue();
+        result.Errors.Should().Contain("Each planned visit must reference a selected experience.");
+
+        var deselectedEmpty = await _service.EvaluatePersonalizationSummaryAsync(_itinerary.Id,
+            new(DeselectedVisits: new[] { emptyVisit }));
+
+        deselectedEmpty.IsFailure.Should().BeTrue();
+        deselectedEmpty.Errors.Should().Contain("Each deselected visit must reference a distinct experience on this itinerary outside the selection.");
+    }
+
+    [Fact]
+    public async Task AC04_AC05_DroppedPackageItemInBothPlannedAndDeselected_ShouldFail()
+    {
+        var lunch = AddExperience("Lunch");
+        var walk = AddExperience("Walk");
+        var package = CreatePackage(lunch);
+        _itinerary.RequestPackageModification(package.Id, "owner", null, 30m,
+            new[] { _tour.Id, walk.Id }).IsSuccess.Should().BeTrue();
+        var version = package.Versions.Single(v => v.VersionNumber == 2);
+        _itinerary.ApprovePackageVersion(package.Id, version.Id, "editor").IsSuccess.Should().BeTrue();
+
+        var date = _now.AddDays(2);
+        var lunchVisit = new PlannedVisitRequest(lunch.Id, date);
+        var result = await _service.EvaluatePersonalizationSummaryAsync(_itinerary.Id,
+            new(SelectedPackages: new[] { new SelectedPackageItemRequest(package.Id, 1) },
+                PlannedVisits: new[] { lunchVisit },
+                DeselectedVisits: new[] { lunchVisit }));
+
+        result.IsFailure.Should().BeTrue();
+        result.Errors.Should().Contain("Each deselected visit must reference a distinct experience on this itinerary outside the selection.");
+    }
+
+    [Fact]
     public async Task AC04_ModifiedPackage_ShouldKeepVisitWhenItAbsorbsAnIndividualExperience()
     {
         var first = AddExperience("Walk");

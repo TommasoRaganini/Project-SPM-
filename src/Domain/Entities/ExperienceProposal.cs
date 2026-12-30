@@ -196,6 +196,7 @@ public class ExperienceProposal
         return Result<ExperienceProposal>.Success(this);
     }
 
+    // US11 accepts any non-negative Int32 (0..int.MaxValue); calendar-range checks against a visit date belong to US12.
     private static Result<int?> ValidateCancellationDeadline(int? hours) =>
         hours < 0
             ? Result<int?>.Failure("CancellationDeadlineHours must be a non-negative integer.")

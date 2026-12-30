@@ -29,7 +29,7 @@ public record AutoRemovedExperienceSummaryResponse(
 public record CancellationWarningResponse(Guid ExperienceId, string Message);
 
 /// <summary>
-/// US10 AC04, AC05: Stateless tourist personalization summary including modified package tracking and cost calculation.
+/// US10 AC04, AC05; US12 AC01-AC07: Stateless tourist personalization summary including modified package tracking, cost calculation, planned visit cancellation status and expiry, and deselection warnings.
 /// </summary>
 public record TouristPersonalizationSummaryResponse(
     Guid ItineraryId,

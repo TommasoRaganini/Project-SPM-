@@ -648,27 +648,29 @@ public class ItineraryService : IItineraryService
     public async Task<Result<ExperienceProposalResponse>> UpdateCancellationDeadlineAsync(
         Guid itineraryId,
         Guid proposalId,
-        UpdateCancellationDeadlineRequest request,
+        UpdateCancellationDeadlineRequest? request,
         string authenticatedOperatorId,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(authenticatedOperatorId))
             return Result<ExperienceProposalResponse>.Failure("Authenticated operator is required.");
 
+        if (request == null)
+            return Result<ExperienceProposalResponse>.Failure("Cancellation deadline payload is required.");
+
         var itinerary = await _repository.GetByIdAsync(itineraryId, cancellationToken);
-        var proposal = itinerary?.Proposals.SingleOrDefault(p => p.Id == proposalId);
-        if (proposal == null)
-            return Result<ExperienceProposalResponse>.Failure("Proposal not found.");
+        if (itinerary == null)
+            return Result<ExperienceProposalResponse>.Failure("Itinerary not found.");
 
-        if (!string.Equals(proposal.OperatorId, authenticatedOperatorId.Trim(), StringComparison.Ordinal))
-            return Result<ExperienceProposalResponse>.Failure("Only the proposal owner can change its cancellation deadline.");
-
-        var result = proposal.UpdateCancellationDeadline(request.CancellationDeadlineHours);
+        var result = itinerary.UpdateProposalCancellationDeadline(
+            proposalId,
+            authenticatedOperatorId,
+            request.CancellationDeadlineHours);
         if (result.IsFailure)
             return Result<ExperienceProposalResponse>.Failure(result.Errors);
 
         await _repository.SaveChangesAsync(cancellationToken);
-        return Result<ExperienceProposalResponse>.Success(ExperienceProposalResponse.FromEntity(proposal));
+        return Result<ExperienceProposalResponse>.Success(ExperienceProposalResponse.FromEntity(result.Value!));
     }
 
     public async Task<Result<ExperienceProposalResponse>> ApproveProposalAsync(
@@ -772,6 +774,9 @@ public class ItineraryService : IItineraryService
         {
             if (item == null)
                 return Result<TouristPersonalizationSummaryResponse>.Failure("A planned visit is required.");
+            if (item.ExperienceId == Guid.Empty)
+                return Result<TouristPersonalizationSummaryResponse>.Failure(
+                    "Each planned visit must reference a selected experience.");
             if (!dates.TryAdd(item.ExperienceId, item.PlannedDateTime))
                 return Result<TouristPersonalizationSummaryResponse>.Failure(
                     "Only one visit per experience can be planned.");
@@ -796,7 +801,7 @@ public class ItineraryService : IItineraryService
             experiences.Add(id, SelectedExperienceSummaryResponse.FromVisit(proposals[id], visit.Value!));
         }
 
-        var warnings = EvaluateDeselections(request?.DeselectedVisits, proposals, selectedIds, now);
+        var warnings = EvaluateDeselections(request?.DeselectedVisits, proposals, selectedIds, dates, now);
         if (warnings.IsFailure)
             return Result<TouristPersonalizationSummaryResponse>.Failure(warnings.Errors);
 
@@ -834,14 +839,16 @@ public class ItineraryService : IItineraryService
         IReadOnlyList<PlannedVisitRequest?>? removed,
         IReadOnlyDictionary<Guid, ExperienceProposal> proposals,
         IReadOnlySet<Guid> selectedIds,
+        IReadOnlyDictionary<Guid, DateTimeOffset> plannedDates,
         DateTimeOffset now)
     {
         var warnings = new List<CancellationWarningResponse>();
         var removedIds = new HashSet<Guid>();
         foreach (var item in removed ?? Array.Empty<PlannedVisitRequest?>())
         {
-            if (item == null || selectedIds.Contains(item.ExperienceId) || !removedIds.Add(item.ExperienceId) ||
-                !proposals.TryGetValue(item.ExperienceId, out var proposal))
+            if (item == null || item.ExperienceId == Guid.Empty ||
+                selectedIds.Contains(item.ExperienceId) || plannedDates.ContainsKey(item.ExperienceId) ||
+                !removedIds.Add(item.ExperienceId) || !proposals.TryGetValue(item.ExperienceId, out var proposal))
                 return Result<IReadOnlyList<CancellationWarningResponse>>.Failure(
                     "Each deselected visit must reference a distinct experience on this itinerary outside the selection.");
 

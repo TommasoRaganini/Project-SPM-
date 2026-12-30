@@ -172,7 +172,7 @@ public interface IItineraryService
     Task<Result<ExperienceProposalResponse>> UpdateCancellationDeadlineAsync(
         Guid itineraryId,
         Guid proposalId,
-        UpdateCancellationDeadlineRequest request,
+        UpdateCancellationDeadlineRequest? request,
         string authenticatedOperatorId,
         CancellationToken cancellationToken = default);
 
@@ -195,7 +195,7 @@ public interface IItineraryService
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Evaluates a stateless tourist personalization summary including modified packages and cost (US10 AC04, AC05).
+    /// Evaluates a stateless tourist personalization summary including modified packages, cost, planned visits, cancellation expiry, and deselection warnings (US10 AC04, AC05; US12 AC01-AC07).
     /// </summary>
     Task<Result<TouristPersonalizationSummaryResponse>> EvaluatePersonalizationSummaryAsync(
         Guid itineraryId,

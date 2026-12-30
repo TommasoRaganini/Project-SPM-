@@ -23,11 +23,9 @@ public sealed class CancellationDeadlineFilter : ISchemaFilter, IOperationFilter
 
     public void Apply(OpenApiOperation operation, OperationFilterContext context)
     {
-        if (context.MethodInfo.DeclaringType != typeof(ItinerariesController) ||
-            context.MethodInfo.Name != nameof(ItinerariesController.UpdateCancellationDeadline))
-            return;
-
-        var header = operation.Parameters.Single(p => p.In == ParameterLocation.Header && p.Name == "X-Operator-Id");
-        header.Required = true;
+        var header = operation.Parameters?.SingleOrDefault(
+            p => p.In == ParameterLocation.Header && p.Name == "X-Operator-Id");
+        if (header != null)
+            header.Required = true;
     }
 }

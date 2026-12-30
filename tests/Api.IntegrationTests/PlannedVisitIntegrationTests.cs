@@ -50,7 +50,7 @@ public class PlannedVisitIntegrationTests
     public async Task AC01_InvalidDatesAndMissingOffsets_ShouldReturnBadRequest()
     {
         var (path, tour, _, _) = await SeedAsync();
-        foreach (var date in new object?[] { null, 123, "invalid", "2099-02-30T12:00:00Z",
+        foreach (var date in new object?[] { null, 123, "invalid", "2099-02-30T12:00:00Z", "2030-06-15Z",
                      Start.ToString("yyyy-MM-dd"), Start.ToString("yyyy-MM-ddTHH:mm:ss") })
         {
             var response = await _client.PostAsJsonAsync(path, new
@@ -60,6 +60,27 @@ public class PlannedVisitIntegrationTests
             });
             response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         }
+
+        var missingExperienceId = await _client.PostAsJsonAsync(path, new
+        {
+            selectedExperienceIds = new[] { tour },
+            plannedVisits = new[] { new { plannedDateTime = Start.ToString("O") } }
+        });
+        missingExperienceId.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        var missingPlannedDateTime = await _client.PostAsJsonAsync(path, new
+        {
+            selectedExperienceIds = new[] { tour },
+            plannedVisits = new[] { new { experienceId = tour } }
+        });
+        missingPlannedDateTime.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        var lowercaseUtc = await _client.PostAsJsonAsync(path, new
+        {
+            selectedExperienceIds = new[] { tour },
+            plannedVisits = new[] { new { experienceId = tour, plannedDateTime = Start.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss") + "z" } }
+        });
+        lowercaseUtc.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
     [Fact]
