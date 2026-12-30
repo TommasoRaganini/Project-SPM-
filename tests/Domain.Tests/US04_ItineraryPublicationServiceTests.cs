@@ -53,7 +53,9 @@ public class US04_ItineraryPublicationServiceTests
         response.ParticipationStatus.Should().Be("Closed", "AC06: Participation remains Closed");
 
         // AC03: Check public catalog
-        var publicCatalog = await service.GetPublicCatalogAsync();
+        var proposals = new InMemoryExperienceProposalRepository(repository);
+        var packages = new InMemoryExperiencePackageRepository(repository, proposals);
+        var publicCatalog = await new PublicCatalogService(repository, proposals, packages).GetPublicCatalogAsync();
         publicCatalog.Items.Should().ContainSingle(i => i.Id == itinerary.Id);
     }
 

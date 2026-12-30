@@ -15,20 +15,24 @@ public class US12_PlannedVisitServiceTests
     }
 
     private readonly InMemoryItineraryRepository _repository = new();
+    private readonly InMemoryExperienceProposalRepository _proposalRepository;
+    private readonly InMemoryExperiencePackageRepository _packageRepository;
     private readonly Itinerary _itinerary = Itinerary.CreateDraft("Trail", "Nature", "Route", "Italy", "editor").Value!;
-    private readonly ItineraryService _service;
+    private readonly PublicCatalogService _service;
     private readonly ExperienceProposal _tour;
     private readonly DateTimeOffset _now = new TestClock().GetUtcNow();
 
     public US12_PlannedVisitServiceTests()
     {
+        _proposalRepository = new InMemoryExperienceProposalRepository(_repository);
+        _packageRepository = new InMemoryExperiencePackageRepository(_repository, _proposalRepository);
         _itinerary.AddStop("First", "Start", 41, 12);
         _itinerary.AddStop("Second", "End", 42, 13);
         _itinerary.Publish();
         _itinerary.OpenParticipation("editor");
-        _tour = AddExperience("Tour");
         _repository.Items.Add(_itinerary);
-        _service = new ItineraryService(_repository, new TestClock());
+        _tour = AddExperience("Tour");
+        _service = new PublicCatalogService(_repository, _proposalRepository, _packageRepository, new TestClock());
     }
 
     [Fact]
@@ -113,10 +117,10 @@ public class US12_PlannedVisitServiceTests
         var lunch = AddExperience("Lunch");
         var walk = AddExperience("Walk");
         var package = CreatePackage(lunch);
-        _itinerary.RequestPackageModification(package.Id, "owner", null, 30m,
-            new[] { _tour.Id, walk.Id }).IsSuccess.Should().BeTrue();
+        package.RequestModification(null, 30m, new[] { _tour, walk }, _proposalRepository.Items)
+            .IsSuccess.Should().BeTrue();
         var version = package.Versions.Single(v => v.VersionNumber == 2);
-        _itinerary.ApprovePackageVersion(package.Id, version.Id, "editor").IsSuccess.Should().BeTrue();
+        package.ApproveVersion(version.Id, "editor", _proposalRepository.Items).IsSuccess.Should().BeTrue();
 
         var date = _now.AddDays(2);
         var lunchVisit = new PlannedVisitRequest(lunch.Id, date);
@@ -134,13 +138,14 @@ public class US12_PlannedVisitServiceTests
     {
         var first = AddExperience("Walk");
         var second = AddExperience("Lunch");
-        var package = _itinerary.CreatePackage(first.SegmentId, "owner", "Combo", 35m,
-            new[] { first.Id, second.Id }).Value!;
-        _itinerary.ApprovePackageVersion(package.Id, package.CurrentVersion.Id, "editor").IsSuccess.Should().BeTrue();
-        _itinerary.RequestPackageModification(package.Id, "owner", null, 30m,
-            new[] { first.Id, _tour.Id }).IsSuccess.Should().BeTrue();
+        var package = ExperiencePackage.Create(_itinerary.Id, first.SegmentId, "owner", "Combo", 35m,
+            new[] { first, second }).Value!;
+        package.ApproveVersion(package.CurrentVersion.Id, "editor", _proposalRepository.Items).IsSuccess.Should().BeTrue();
+        package.RequestModification(null, 30m, new[] { first, _tour }, _proposalRepository.Items)
+            .IsSuccess.Should().BeTrue();
         var version = package.Versions.Single(v => v.VersionNumber == 2);
-        _itinerary.ApprovePackageVersion(package.Id, version.Id, "editor").IsSuccess.Should().BeTrue();
+        package.ApproveVersion(version.Id, "editor", _proposalRepository.Items).IsSuccess.Should().BeTrue();
+        _packageRepository.Items.Add(package);
 
         var date = _now.AddDays(2);
         var result = await _service.EvaluatePersonalizationSummaryAsync(_itinerary.Id,
@@ -160,10 +165,10 @@ public class US12_PlannedVisitServiceTests
         var lunch = AddExperience("Lunch");
         var walk = AddExperience("Walk");
         var package = CreatePackage(lunch);
-        _itinerary.RequestPackageModification(package.Id, "owner", null, 30m,
-            new[] { _tour.Id, walk.Id }).IsSuccess.Should().BeTrue();
+        package.RequestModification(null, 30m, new[] { _tour, walk }, _proposalRepository.Items)
+            .IsSuccess.Should().BeTrue();
         var version = package.Versions.Single(v => v.VersionNumber == 2);
-        _itinerary.ApprovePackageVersion(package.Id, version.Id, "editor").IsSuccess.Should().BeTrue();
+        package.ApproveVersion(version.Id, "editor", _proposalRepository.Items).IsSuccess.Should().BeTrue();
 
         var date = _now.AddDays(2);
         var request = new EvaluatePersonalizationSummaryRequest(
@@ -212,17 +217,19 @@ public class US12_PlannedVisitServiceTests
 
     private ExperiencePackage CreatePackage(ExperienceProposal lunch)
     {
-        var package = _itinerary.CreatePackage(_tour.SegmentId, "owner", "Combo", 35m,
-            new[] { _tour.Id, lunch.Id }).Value!;
-        _itinerary.ApprovePackageVersion(package.Id, package.CurrentVersion.Id, "editor").IsSuccess.Should().BeTrue();
+        var package = ExperiencePackage.Create(_itinerary.Id, _tour.SegmentId, "owner", "Combo", 35m,
+            new[] { _tour, lunch }).Value!;
+        package.ApproveVersion(package.CurrentVersion.Id, "editor", _proposalRepository.Items).IsSuccess.Should().BeTrue();
+        _packageRepository.Items.Add(package);
         return package;
     }
 
     private ExperienceProposal AddExperience(string title)
     {
-        var proposal = _itinerary.SubmitProposal(_itinerary.Segments.Single().Id, "owner", title, "Visit",
+        var proposal = ExperienceProposal.Create(_itinerary.Id, _itinerary.Segments.Single().Id, "owner", title, "Visit",
             43, 11, ExperiencePricingType.Paid, 20m, cancellationDeadlineHours: 24).Value!;
         proposal.Approve();
+        _proposalRepository.Items.Add(proposal);
         return proposal;
     }
 }

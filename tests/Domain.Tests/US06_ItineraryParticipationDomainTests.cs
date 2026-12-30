@@ -19,14 +19,17 @@ public class US06_ItineraryParticipationDomainTests
     {
         var itinerary = CreatePublishedItinerary();
         itinerary.OpenParticipation("editor-alpha");
-        var result = itinerary.SubmitProposal(
-            itinerary.GetOrderedSegments().First().Id,
-            new string('o', operatorLength), new string('t', titleLength),
-            new string('d', descriptionLength), 41, 12, ExperiencePricingType.Paid,
-            decimal.Parse(price, System.Globalization.CultureInfo.InvariantCulture));
+        var segmentId = itinerary.GetOrderedSegments().First().Id;
+        var result = itinerary.ValidateProposalSubmission(segmentId).IsSuccess
+            ? ExperienceProposal.Create(
+                itinerary.Id,
+                segmentId,
+                new string('o', operatorLength), new string('t', titleLength),
+                new string('d', descriptionLength), 41, 12, ExperiencePricingType.Paid,
+                decimal.Parse(price, System.Globalization.CultureInfo.InvariantCulture))
+            : null;
 
-        result.IsSuccess.Should().Be(accepted);
-        itinerary.Proposals.Should().HaveCount(accepted ? 1 : 0);
+        result!.IsSuccess.Should().Be(accepted);
     }
 
     [Fact]
@@ -100,7 +103,10 @@ public class US06_ItineraryParticipationDomainTests
         var targetSegment = segments[0];
 
         // Act
-        var proposalResult = itinerary.SubmitProposal(
+        var validation = itinerary.ValidateProposalSubmission(targetSegment.Id);
+        validation.IsSuccess.Should().BeTrue();
+        var proposalResult = ExperienceProposal.Create(
+            itinerary.Id,
             targetSegment.Id,
             "operator-winery-01",
             "Brunello Wine Tasting",
@@ -124,7 +130,6 @@ public class US06_ItineraryParticipationDomainTests
         proposal.Status.Should().Be(ProposalStatus.PendingApproval);
         proposal.State.Should().BeOfType<PendingApprovalProposalState>();
         proposal.State.IsSelectableByTourist.Should().BeFalse();
-        itinerary.GetProposalsForSegment(targetSegment.Id).Should().ContainSingle(p => p.Id == proposal.Id);
     }
 
     [Fact]
@@ -138,21 +143,8 @@ public class US06_ItineraryParticipationDomainTests
         var foreignSegmentId = otherItinerary.GetOrderedSegments().First().Id;
 
         // Act
-        var missingSegmentResult = itinerary.SubmitProposal(
-            Guid.NewGuid(),
-            "operator-01",
-            "Farm Visit",
-            "Olive oil tour",
-            43.05,
-            11.61);
-
-        var foreignSegmentResult = itinerary.SubmitProposal(
-            foreignSegmentId,
-            "operator-01",
-            "Farm Visit",
-            "Olive oil tour",
-            43.05,
-            11.61);
+        var missingSegmentResult = itinerary.ValidateProposalSubmission(Guid.NewGuid());
+        var foreignSegmentResult = itinerary.ValidateProposalSubmission(foreignSegmentId);
 
         // Assert
         missingSegmentResult.IsFailure.Should().BeTrue();
@@ -160,7 +152,6 @@ public class US06_ItineraryParticipationDomainTests
 
         foreignSegmentResult.IsFailure.Should().BeTrue();
         foreignSegmentResult.Errors.Should().Contain("The specified segment does not belong to this itinerary.");
-        itinerary.Proposals.Should().BeEmpty();
     }
 
     [Fact]
@@ -172,45 +163,23 @@ public class US06_ItineraryParticipationDomainTests
         itinerary.ParticipationStatus.Should().Be(ParticipationStatus.Closed);
 
         // Act 1: Submit while initially Closed after publication
-        var initialRejected = itinerary.SubmitProposal(
-            segment.Id,
-            "operator-01",
-            "Cheese Workshop",
-            "Pecorino making demonstration",
-            43.07,
-            11.65);
+        var initialRejected = itinerary.ValidateProposalSubmission(segment.Id);
 
         // Assert 1
         initialRejected.IsFailure.Should().BeTrue("AC03: Closed participation must reject new proposals");
         initialRejected.Errors.Should().Contain(ClosedParticipationState.ClosedProposalRejectionMessage);
-        itinerary.Proposals.Should().BeEmpty();
 
         // Act 2: Open, submit one valid proposal, Close again, then attempt a new proposal
         itinerary.OpenParticipation("editor-alpha").IsSuccess.Should().BeTrue();
-        var accepted = itinerary.SubmitProposal(
-            segment.Id,
-            "operator-01",
-            "Cheese Workshop",
-            "Pecorino making demonstration",
-            43.07,
-            11.65);
+        var accepted = itinerary.ValidateProposalSubmission(segment.Id);
         accepted.IsSuccess.Should().BeTrue();
 
         itinerary.CloseParticipation("editor-alpha").IsSuccess.Should().BeTrue();
-        var postCloseRejected = itinerary.SubmitProposal(
-            segment.Id,
-            "operator-02",
-            "Truffle Hunt",
-            "Guided morning truffle walk",
-            43.06,
-            11.62,
-            ExperiencePricingType.Paid,
-            50m);
+        var postCloseRejected = itinerary.ValidateProposalSubmission(segment.Id);
 
         // Assert 2
         postCloseRejected.IsFailure.Should().BeTrue("AC03: Closing participation must reject any subsequent new proposals");
         postCloseRejected.Errors.Should().Contain(ClosedParticipationState.ClosedProposalRejectionMessage);
-        itinerary.Proposals.Should().ContainSingle(p => p.Id == accepted.Value!.Id);
     }
 
     [Fact]

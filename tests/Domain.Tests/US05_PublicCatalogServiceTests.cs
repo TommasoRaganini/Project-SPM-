@@ -12,7 +12,9 @@ public class US05_PublicCatalogServiceTests
     {
         // Arrange: create an in-memory repository and a published itinerary (at least 2 stops required)
         var repository = new InMemoryItineraryRepository();
-        var service = new ItineraryService(repository);
+        var proposals = new InMemoryExperienceProposalRepository(repository);
+        var packages = new InMemoryExperiencePackageRepository(repository, proposals);
+        var service = new PublicCatalogService(repository, proposals, packages);
 
         var itinerary = Itinerary.CreateDraft(
             "Sapori della Toscana",
@@ -39,7 +41,9 @@ public class US05_PublicCatalogServiceTests
     {
         // Arrange: create and publish an itinerary with title, theme, and description
         var repository = new InMemoryItineraryRepository();
-        var service = new ItineraryService(repository);
+        var proposals = new InMemoryExperienceProposalRepository(repository);
+        var packages = new InMemoryExperiencePackageRepository(repository, proposals);
+        var service = new PublicCatalogService(repository, proposals, packages);
 
         var itinerary = Itinerary.CreateDraft(
             "Sapori della Toscana",
@@ -69,7 +73,9 @@ public class US05_PublicCatalogServiceTests
     {
         // Arrange: create an itinerary, add 2 stops, reverse their order, and publish it
         var repository = new InMemoryItineraryRepository();
-        var service = new ItineraryService(repository);
+        var proposals = new InMemoryExperienceProposalRepository(repository);
+        var packages = new InMemoryExperiencePackageRepository(repository, proposals);
+        var service = new PublicCatalogService(repository, proposals, packages);
 
         var itinerary = Itinerary.CreateDraft(
             "Sapori della Toscana",
@@ -114,7 +120,9 @@ public class US05_PublicCatalogServiceTests
     {
         // Arrange: create one draft itinerary and one published itinerary
         var repository = new InMemoryItineraryRepository();
-        var service = new ItineraryService(repository);
+        var proposals = new InMemoryExperienceProposalRepository(repository);
+        var packages = new InMemoryExperiencePackageRepository(repository, proposals);
+        var service = new PublicCatalogService(repository, proposals, packages);
 
         var draft = Itinerary.CreateDraft(
             "Bozza Segreta",
@@ -139,7 +147,7 @@ public class US05_PublicCatalogServiceTests
         // Act: fetch the public catalog and try to open the draft through public view
         var catalog = await service.GetPublicCatalogAsync(CancellationToken.None);
         var publicAccessResult = await service.GetPublishedItineraryByIdAsync(draft.Id, CancellationToken.None);
-        var editorAccessResult = await service.GetDraftByIdAsync(draft.Id, "editor-alpha", CancellationToken.None);
+        var editorAccessResult = await new ItineraryService(repository).GetDraftByIdAsync(draft.Id, "editor-alpha", CancellationToken.None);
 
         // Assert: the draft is excluded from the public list and cannot be accessed publicly
         catalog.Items.Should().NotContain(
@@ -159,7 +167,9 @@ public class US05_PublicCatalogServiceTests
     public async Task GetPublishedItineraryByIdAsync_WhenNotFound_ShouldReturnFailure()
     {
         var repository = new InMemoryItineraryRepository();
-        var service = new ItineraryService(repository);
+        var proposals = new InMemoryExperienceProposalRepository(repository);
+        var packages = new InMemoryExperiencePackageRepository(repository, proposals);
+        var service = new PublicCatalogService(repository, proposals, packages);
 
         var result = await service.GetPublishedItineraryByIdAsync(Guid.NewGuid(), CancellationToken.None);
 
@@ -172,7 +182,9 @@ public class US05_PublicCatalogServiceTests
     {
         // Arrange: repository has only a draft itinerary (none published)
         var repository = new InMemoryItineraryRepository();
-        var service = new ItineraryService(repository);
+        var proposals = new InMemoryExperienceProposalRepository(repository);
+        var packages = new InMemoryExperiencePackageRepository(repository, proposals);
+        var service = new PublicCatalogService(repository, proposals, packages);
 
         var draft = Itinerary.CreateDraft(
             "Solo Bozza",

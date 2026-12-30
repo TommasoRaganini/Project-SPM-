@@ -219,7 +219,7 @@ public class ExperiencePackage
                 "Only an approved package can be modified through a new version.");
 
         if (HasPendingModification)
-            return Result<ExperiencePackageVersion>.Failure(
+            return Result<ExperiencePackageVersion>.Conflict(
                 "A modification is already pending approval for this package. Only one modification can be pending at a time.");
 
         var effectiveName = name ?? active.Name;
@@ -295,7 +295,7 @@ public class ExperiencePackage
 
         var version = _versions.FirstOrDefault(v => v.Id == versionId);
         if (version == null)
-            return Result<(ExperiencePackageVersion, ExperiencePackageVersion?)>.Failure(
+            return Result<(ExperiencePackageVersion, ExperiencePackageVersion?)>.NotFound(
                 "Package version not found.");
 
         if (!version.State.CanBeEvaluatedByEditor)
@@ -375,7 +375,7 @@ public class ExperiencePackage
 
         var version = _versions.FirstOrDefault(v => v.Id == versionId);
         if (version == null)
-            return Result<ExperiencePackageVersion>.Failure("Package version not found.");
+            return Result<ExperiencePackageVersion>.NotFound("Package version not found.");
 
         return version.Reject(editorId, reason, reviewedAtUtc);
     }
@@ -389,7 +389,7 @@ public class ExperiencePackage
         if (string.IsNullOrWhiteSpace(operatorId) ||
             !string.Equals(OperatorId, operatorId.Trim(), StringComparison.Ordinal))
         {
-            return Result<ExperiencePackage>.Failure("Only the owning operator can delete this package.");
+            return Result<ExperiencePackage>.Forbidden("Only the owning operator can delete this package.");
         }
 
         if (IsWithdrawn)
@@ -437,6 +437,61 @@ public class ExperiencePackage
         RequiresUpdate = false;
         RequiresUpdateReason = null;
         RequiresUpdateSinceUtc = null;
+    }
+
+    public bool IsOwnedBy(string? operatorId) =>
+        !string.IsNullOrWhiteSpace(operatorId) &&
+        string.Equals(OperatorId, operatorId.Trim(), StringComparison.Ordinal);
+
+    /// <summary>
+    /// Resolves and validates the proposals to include in a package on the given itinerary segment.
+    /// </summary>
+    public static Result<IReadOnlyList<ExperienceProposal>> ResolveProposalsForPackage(
+        IReadOnlyList<Guid>? proposalIds,
+        IReadOnlyCollection<ExperienceProposal> itineraryProposals,
+        Guid itineraryId,
+        Guid segmentId,
+        string operatorId)
+    {
+        if (proposalIds == null || proposalIds.Count < 2)
+            return Result<IReadOnlyList<ExperienceProposal>>.Failure(
+                "A package must include at least two distinct approved experiences.");
+
+        if (proposalIds.Distinct().Count() != proposalIds.Count)
+            return Result<IReadOnlyList<ExperienceProposal>>.Failure(
+                "A package cannot contain duplicate experiences.");
+
+        var resolved = new List<ExperienceProposal>(proposalIds.Count);
+        var errors = new List<string>();
+        var proposalsById = itineraryProposals.ToDictionary(p => p.Id);
+
+        foreach (var proposalId in proposalIds)
+        {
+            if (proposalId == Guid.Empty || !proposalsById.TryGetValue(proposalId, out var proposal))
+            {
+                errors.Add($"Experience proposal '{proposalId}' was not found in this itinerary.");
+                continue;
+            }
+
+            resolved.Add(proposal);
+        }
+
+        if (errors.Count > 0)
+            return Result<IReadOnlyList<ExperienceProposal>>.Failure(errors);
+
+        if (resolved.Any(p => !string.Equals(p.OperatorId, operatorId, StringComparison.Ordinal)))
+            return Result<IReadOnlyList<ExperienceProposal>>.Forbidden(
+                "An operator can only include their own experiences in a package.");
+
+        if (resolved.Any(p => p.ItineraryId != itineraryId || p.SegmentId != segmentId))
+            return Result<IReadOnlyList<ExperienceProposal>>.Failure(
+                "All included experiences must belong to the same segment of the itinerary.");
+
+        if (resolved.Any(p => p.Status != ProposalStatus.Approved))
+            return Result<IReadOnlyList<ExperienceProposal>>.Failure(
+                "All included experiences must be in Approved status.");
+
+        return Result<IReadOnlyList<ExperienceProposal>>.Success(resolved);
     }
 
     public void RestoreState()

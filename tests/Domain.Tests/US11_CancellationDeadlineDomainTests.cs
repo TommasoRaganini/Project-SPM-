@@ -73,54 +73,36 @@ public class US11_CancellationDeadlineDomainTests
     }
 
     [Fact]
-    public void AC04_AC06_AC07_ItineraryUpdateDeadline_ShouldPreserveApprovalAndPackageSelectability()
+    public void AC04_AC06_AC07_UpdateDeadline_ShouldPreserveApprovalAndPackageSelectability()
     {
-        var (itinerary, proposal, _) = CreateItineraryWithPackage();
+        var (proposals, proposal, package) = CreateWithPackage();
 
-        var updated = itinerary.UpdateProposalCancellationDeadline(proposal.Id, "owner", 0);
+        var updated = proposal.UpdateCancellationDeadline(0);
         updated.IsSuccess.Should().BeTrue();
         proposal.CancellationDeadlineHours.Should().Be(0);
         proposal.Status.Should().Be(ProposalStatus.Approved);
-        itinerary.GetSelectablePackages().Should().ContainSingle();
+        package.EvaluateAvailability(proposals).IsSelectable.Should().BeTrue();
 
-        var cleared = itinerary.UpdateProposalCancellationDeadline(proposal.Id, "owner", null);
+        var cleared = proposal.UpdateCancellationDeadline(null);
         cleared.IsSuccess.Should().BeTrue();
         proposal.CancellationDeadlineHours.Should().BeNull();
         proposal.Status.Should().Be(ProposalStatus.Approved);
-        itinerary.GetSelectablePackages().Should().ContainSingle();
+        package.EvaluateAvailability(proposals).IsSelectable.Should().BeTrue();
     }
 
     [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("   ")]
-    public void AC07_ItineraryUpdateDeadline_WithoutOperator_ShouldFailAndPreserveDeadline(string? operatorId)
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    [InlineData("   ", false)]
+    [InlineData("other", false)]
+    [InlineData("owner", true)]
+    public void AC07_IsOwnedBy_ShouldEnforceOwnership(string? operatorId, bool expected)
     {
-        var (itinerary, proposal, _) = CreateItineraryWithPackage();
-
-        var result = itinerary.UpdateProposalCancellationDeadline(proposal.Id, operatorId, 6);
-
-        result.IsFailure.Should().BeTrue();
-        result.Errors.Should().Contain("Authenticated operator is required.");
-        proposal.CancellationDeadlineHours.Should().Be(12);
+        var proposal = CreateProposal();
+        proposal.IsOwnedBy(operatorId).Should().Be(expected);
     }
 
-    [Fact]
-    public void AC07_ItineraryUpdateDeadline_WithOtherOperatorOrMissingProposal_ShouldFail()
-    {
-        var (itinerary, proposal, _) = CreateItineraryWithPackage();
-
-        var unauthorized = itinerary.UpdateProposalCancellationDeadline(proposal.Id, "other", -1);
-        unauthorized.IsFailure.Should().BeTrue();
-        unauthorized.Errors.Should().Contain("Only the proposal owner can change its cancellation deadline.");
-        proposal.CancellationDeadlineHours.Should().Be(12);
-
-        var missing = itinerary.UpdateProposalCancellationDeadline(Guid.NewGuid(), "owner", 6);
-        missing.IsFailure.Should().BeTrue();
-        missing.Errors.Should().Contain("Proposal not found.");
-    }
-
-    private static (Itinerary Itinerary, ExperienceProposal Proposal, ExperiencePackage Package) CreateItineraryWithPackage()
+    private static (List<ExperienceProposal> Proposals, ExperienceProposal Proposal, ExperiencePackage Package) CreateWithPackage()
     {
         var itinerary = Itinerary.CreateDraft("Trail", "Nature", "Route", "Italy", "editor").Value!;
         itinerary.AddStop("First", "Start", 41, 12);
@@ -128,15 +110,16 @@ public class US11_CancellationDeadlineDomainTests
         itinerary.Publish();
         itinerary.OpenParticipation("editor");
         var segmentId = itinerary.Segments.First().Id;
-        var first = itinerary.SubmitProposal(segmentId, "owner", "Tour", "Museum visit", 43, 11,
+        var first = ExperienceProposal.Create(itinerary.Id, segmentId, "owner", "Tour", "Museum visit", 43, 11,
             ExperiencePricingType.Paid, 20m, cancellationDeadlineHours: 12).Value!;
         first.Approve();
-        var second = itinerary.SubmitProposal(segmentId, "owner", "Lunch", "Local cuisine", 43, 11,
+        var second = ExperienceProposal.Create(itinerary.Id, segmentId, "owner", "Lunch", "Local cuisine", 43, 11,
             ExperiencePricingType.Paid, 25m).Value!;
         second.Approve();
-        var package = itinerary.CreatePackage(segmentId, "owner", "Combo", 35m, new[] { first.Id, second.Id }).Value!;
-        itinerary.ApprovePackageVersion(package.Id, package.CurrentVersion.Id, "editor");
-        return (itinerary, first, package);
+        var proposals = new List<ExperienceProposal> { first, second };
+        var package = ExperiencePackage.Create(itinerary.Id, segmentId, "owner", "Combo", 35m, proposals).Value!;
+        package.ApproveVersion(package.CurrentVersion.Id, "editor", proposals);
+        return (proposals, first, package);
     }
 
     private static ExperienceProposal CreateProposal() =>

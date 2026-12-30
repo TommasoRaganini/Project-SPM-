@@ -82,7 +82,10 @@ public class US06_ItineraryParticipationServiceTests
             Price: 40.00m,
             DurationMinutes: 120);
 
-        var proposalResult = await service.SubmitProposalAsync(
+        var proposalRepository = new InMemoryExperienceProposalRepository(repository);
+        var packageRepository = new InMemoryExperiencePackageRepository(repository, proposalRepository);
+        var proposalService = new ExperienceProposalService(repository, proposalRepository, packageRepository);
+        var proposalResult = await proposalService.SubmitProposalAsync(
             itinerary.Id,
             firstSegment.Id,
             submitRequest,
@@ -90,7 +93,7 @@ public class US06_ItineraryParticipationServiceTests
 
         // Assert
         proposalResult.IsSuccess.Should().BeTrue("AC02: Operators can submit proposals referring to segments of an Open itinerary");
-        repository.SaveCount.Should().Be(2);
+        proposalRepository.SaveCount.Should().Be(1);
         proposalResult.Value!.ItineraryId.Should().Be(itinerary.Id);
         proposalResult.Value.SegmentId.Should().Be(firstSegment.Id);
         proposalResult.Value.OperatorId.Should().Be("operator-01");
@@ -114,7 +117,10 @@ public class US06_ItineraryParticipationServiceTests
             PricingType: "Free");
 
         // Act 1: Attempt submission while initially Closed
-        var initialAttempt = await service.SubmitProposalAsync(
+        var proposalRepository = new InMemoryExperienceProposalRepository(repository);
+        var packageRepository = new InMemoryExperiencePackageRepository(repository, proposalRepository);
+        var proposalService = new ExperienceProposalService(repository, proposalRepository, packageRepository);
+        var initialAttempt = await proposalService.SubmitProposalAsync(
             itinerary.Id,
             segmentId,
             request,
@@ -136,7 +142,7 @@ public class US06_ItineraryParticipationServiceTests
             "editor-alpha");
         var savesAfterTransitions = repository.SaveCount;
 
-        var afterCloseAttempt = await service.SubmitProposalAsync(
+        var afterCloseAttempt = await proposalService.SubmitProposalAsync(
             itinerary.Id,
             segmentId,
             request,
@@ -152,17 +158,20 @@ public class US06_ItineraryParticipationServiceTests
     public async Task AC04_OpeningAndClosingParticipation_ShouldKeepItineraryPublishedAndVisibleInPublicCatalog()
     {
         // Arrange
-        var (service, _, itinerary) = await CreatePublishedSetupAsync();
+        var (service, repository, itinerary) = await CreatePublishedSetupAsync();
+        var proposalRepository = new InMemoryExperienceProposalRepository(repository);
+        var packageRepository = new InMemoryExperiencePackageRepository(repository, proposalRepository);
+        var catalogService = new PublicCatalogService(repository, proposalRepository, packageRepository);
 
         // Act 1: Open participation
         var opened = await service.OpenParticipationAsync(itinerary.Id, "editor-alpha");
-        var catalogWhileOpen = await service.GetPublicCatalogAsync();
-        var detailWhileOpen = await service.GetPublishedItineraryByIdAsync(itinerary.Id);
+        var catalogWhileOpen = await catalogService.GetPublicCatalogAsync();
+        var detailWhileOpen = await catalogService.GetPublishedItineraryByIdAsync(itinerary.Id);
 
         // Act 2: Close participation
         var closed = await service.CloseParticipationAsync(itinerary.Id, "editor-alpha");
-        var catalogWhileClosed = await service.GetPublicCatalogAsync();
-        var detailWhileClosed = await service.GetPublishedItineraryByIdAsync(itinerary.Id);
+        var catalogWhileClosed = await catalogService.GetPublicCatalogAsync();
+        var detailWhileClosed = await catalogService.GetPublishedItineraryByIdAsync(itinerary.Id);
 
         // Assert
         opened.Value!.ItineraryStatus.Should().Be("Published");
@@ -276,12 +285,15 @@ public class US06_ItineraryParticipationServiceTests
             .Should().Contain("Participation status must be either 'Open' or 'Closed'.");
         (await service.GetOpenItinerariesForOperatorsAsync("")).Errors
             .Should().Contain("Authentication as an economic operator is required.");
-        (await service.SubmitProposalAsync(itinerary.Id, segmentId, new SubmitExperienceProposalRequest("T", "D", 45, 9), "")).Errors
+        var proposalRepository = new InMemoryExperienceProposalRepository(repository);
+        var packageRepository = new InMemoryExperiencePackageRepository(repository, proposalRepository);
+        var proposalService = new ExperienceProposalService(repository, proposalRepository, packageRepository);
+        (await proposalService.SubmitProposalAsync(itinerary.Id, segmentId, new SubmitExperienceProposalRequest("T", "D", 45, 9), "")).Errors
             .Should().Contain("Authentication as an economic operator is required to submit proposals.");
-        (await service.SubmitProposalAsync(itinerary.Id, segmentId, new SubmitExperienceProposalRequest("T", "D", 45, 9, PricingType: "1"), "operator-01")).Errors
+        (await proposalService.SubmitProposalAsync(itinerary.Id, segmentId, new SubmitExperienceProposalRequest("T", "D", 45, 9, PricingType: "1"), "operator-01")).Errors
             .Should().Contain("PricingType must be either 'Free' or 'Paid'.");
 
-        var missingCoordinatesResult = await service.SubmitProposalAsync(
+        var missingCoordinatesResult = await proposalService.SubmitProposalAsync(
             itinerary.Id,
             segmentId,
             new SubmitExperienceProposalRequest("T", "D", null, null),

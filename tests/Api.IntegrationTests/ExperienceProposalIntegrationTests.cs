@@ -162,7 +162,9 @@ public class ExperienceProposalIntegrationTests
         await editorDb.SaveChangesAsync();
 
         // The operator's context still tracks the itinerary as open.
-        var service = new ItineraryService(repository);
+        var proposalRepository = new ExperienceProposalRepository(operatorDb);
+        var packageRepository = new ExperiencePackageRepository(operatorDb);
+        var service = new ExperienceProposalService(repository, proposalRepository, packageRepository);
         var result = await service.SubmitProposalAsync(itinerary.Id, itinerary.Segments.Single().Id,
             new SubmitExperienceProposalRequest("Tour", "Museum visit", 41, 12, "Free"), "operator-us07");
 
@@ -176,9 +178,10 @@ public class ExperienceProposalIntegrationTests
         var itinerary = await CreateOpenItineraryAsync();
         await using var first = new ApplicationDbContext(_options);
         var loaded = await new ItineraryRepository(first).GetByIdAsync(itinerary.Id);
-        var proposal = loaded!.SubmitProposal(itinerary.Segments.Single().Id, "operator-us07",
+        var proposal = ExperienceProposal.Create(loaded!.Id, itinerary.Segments.Single().Id, "operator-us07",
             "Tour", "Museum visit", 41, 12, ExperiencePricingType.Paid, 25m).Value!;
         proposal.TransitionTo(new ApprovedProposalState());
+        first.ExperienceProposals.Add(proposal);
         await first.SaveChangesAsync();
 
         await using var second = new ApplicationDbContext(_options);

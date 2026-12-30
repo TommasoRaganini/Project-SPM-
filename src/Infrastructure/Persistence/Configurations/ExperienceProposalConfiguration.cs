@@ -72,6 +72,12 @@ public class ExperienceProposalConfiguration : IEntityTypeConfiguration<Experien
 
         builder.Ignore(x => x.State);
 
+        builder.HasOne<Itinerary>()
+            .WithMany()
+            .HasForeignKey(x => x.ItineraryId)
+            .IsRequired()
+            .OnDelete(DeleteBehavior.Cascade);
+
         builder.HasOne<ItinerarySegment>()
             .WithMany()
             .HasForeignKey(x => x.SegmentId)

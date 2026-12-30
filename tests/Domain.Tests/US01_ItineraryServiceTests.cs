@@ -56,7 +56,9 @@ public class US01_ItineraryServiceTests
         await service.CreateDraftAsync(request, "editor-1");
 
         // Act
-        var publicCatalog = await service.GetPublicCatalogAsync();
+        var proposals = new InMemoryExperienceProposalRepository(repo);
+        var packages = new InMemoryExperiencePackageRepository(repo, proposals);
+        var publicCatalog = await new PublicCatalogService(repo, proposals, packages).GetPublicCatalogAsync();
 
         // Assert (AC02: Does not appear in the public catalog)
         publicCatalog.Items.Should().BeEmpty();

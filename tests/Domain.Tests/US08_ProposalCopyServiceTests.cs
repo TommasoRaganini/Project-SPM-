@@ -10,7 +10,9 @@ namespace Domain.Tests;
 public class US08_ProposalCopyServiceTests
 {
     private readonly InMemoryItineraryRepository _repository = new();
-    private readonly ItineraryService _service;
+    private readonly InMemoryExperienceProposalRepository _proposalRepository;
+    private readonly InMemoryExperiencePackageRepository _packageRepository;
+    private readonly ExperienceProposalService _service;
     private readonly Itinerary _source = CreateOpenItinerary("Source");
     private readonly Itinerary _target = CreateOpenItinerary("Target");
     private readonly ExperienceProposal _original;
@@ -18,13 +20,19 @@ public class US08_ProposalCopyServiceTests
 
     public US08_ProposalCopyServiceTests()
     {
-        _service = new ItineraryService(_repository);
+        _proposalRepository = new InMemoryExperienceProposalRepository(_repository);
+        _packageRepository = new InMemoryExperiencePackageRepository(_repository, _proposalRepository);
+        _service = new ExperienceProposalService(_repository, _proposalRepository, _packageRepository);
         _repository.Items.AddRange(new[] { _source, _target });
         var slot = ExperienceTimeSlot.Create("Tuesday", new TimeOnly(9, 0), new TimeOnly(11, 0)).Value!;
-        _original = _source.SubmitProposal(_source.Segments.First().Id, "owner",
+        _original = ExperienceProposal.Create(_source.Id, _source.Segments.First().Id, "owner",
             "Museum tour", "Guided visit", 43, 11, ExperiencePricingType.Paid, 20m, 60,
             timeSlots: new[] { slot }).Value!;
+        _proposalRepository.Items.Add(_original);
     }
+
+    private IEnumerable<ExperienceProposal> ProposalsFor(Guid itineraryId) =>
+        _proposalRepository.Items.Where(p => p.ItineraryId == itineraryId);
 
     [Theory]
     [InlineData(ProposalStatus.PendingApproval)]
@@ -46,7 +54,7 @@ public class US08_ProposalCopyServiceTests
             _target.Id, TargetSegmentId, new(), "owner");
 
         result.IsSuccess.Should().BeTrue();
-        var copy = _target.Proposals.Single();
+        var copy = ProposalsFor(_target.Id).Single();
         copy.Id.Should().NotBe(_original.Id);
         copy.OperatorId.Should().Be("owner");
         copy.ItineraryId.Should().Be(_target.Id);
@@ -63,8 +71,8 @@ public class US08_ProposalCopyServiceTests
         copy.TimeSlots.Should().BeEquivalentTo(_original.TimeSlots, options => options
             .Excluding(s => s.Id).Excluding(s => s.ProposalId));
         _original.Status.Should().Be(status);
-        _source.Proposals.Should().ContainSingle();
-        _repository.SaveCount.Should().Be(1);
+        ProposalsFor(_source.Id).Should().ContainSingle();
+        _proposalRepository.SaveCount.Should().Be(1);
     }
 
     [Fact]
@@ -75,8 +83,8 @@ public class US08_ProposalCopyServiceTests
             other.Id, new() { Title = "Evening tour" }, "owner");
 
         result.IsSuccess.Should().BeTrue();
-        _source.Proposals.Should().HaveCount(2);
-        var copy = _source.Proposals.Single(p => p.SegmentId == other.Id);
+        ProposalsFor(_source.Id).Should().HaveCount(2);
+        var copy = ProposalsFor(_source.Id).Single(p => p.SegmentId == other.Id);
         copy.Title.Should().Be("Evening tour");
         copy.Price.Should().Be(20m);
         copy.DurationMinutes.Should().Be(60);
@@ -98,7 +106,7 @@ public class US08_ProposalCopyServiceTests
             _target.Id, TargetSegmentId, edits, "owner");
 
         result.IsSuccess.Should().BeTrue();
-        var copy = _target.Proposals.Single();
+        var copy = ProposalsFor(_target.Id).Single();
         copy.Title.Should().Be("Boat tour");
         copy.Description.Should().Be("River trip");
         copy.Latitude.Should().Be(45);
@@ -143,8 +151,8 @@ public class US08_ProposalCopyServiceTests
 
         result.IsFailure.Should().BeTrue();
         result.Errors.Should().NotBeEmpty();
-        _target.Proposals.Should().BeEmpty();
-        _repository.SaveCount.Should().Be(0);
+        ProposalsFor(_target.Id).Should().BeEmpty();
+        _proposalRepository.SaveCount.Should().Be(0);
     }
 
     [Theory]
@@ -159,8 +167,8 @@ public class US08_ProposalCopyServiceTests
             _source.Id, _original.SegmentId, new(), "owner");
 
         result.Errors.Should().Contain("A proposal cannot be copied to the same segment as the original proposal.");
-        _source.Proposals.Should().ContainSingle();
-        _repository.SaveCount.Should().Be(0);
+        ProposalsFor(_source.Id).Should().ContainSingle();
+        _proposalRepository.SaveCount.Should().Be(0);
     }
 
     [Theory]
@@ -172,8 +180,8 @@ public class US08_ProposalCopyServiceTests
             _target.Id, TargetSegmentId, new(), operatorId);
 
         result.Errors.Should().Contain(error);
-        _target.Proposals.Should().BeEmpty();
-        _repository.SaveCount.Should().Be(0);
+        ProposalsFor(_target.Id).Should().BeEmpty();
+        _proposalRepository.SaveCount.Should().Be(0);
     }
 
     [Fact]
@@ -183,8 +191,8 @@ public class US08_ProposalCopyServiceTests
             _target.Id, Guid.NewGuid(), new(), "owner");
 
         result.Errors.Should().Contain("The specified segment does not belong to this itinerary.");
-        _target.Proposals.Should().BeEmpty();
-        _repository.SaveCount.Should().Be(0);
+        ProposalsFor(_target.Id).Should().BeEmpty();
+        _proposalRepository.SaveCount.Should().Be(0);
     }
 
     [Fact]
@@ -195,8 +203,7 @@ public class US08_ProposalCopyServiceTests
             _target.Id, TargetSegmentId, new(), "owner");
 
         result.Errors.Should().Contain(ClosedParticipationState.ClosedProposalRejectionMessage);
-        _target.Proposals.Should().BeEmpty();
-        _repository.SaveCount.Should().Be(0);
+        _proposalRepository.SaveCount.Should().Be(0);
     }
 
     [Fact]
@@ -207,7 +214,7 @@ public class US08_ProposalCopyServiceTests
             _target.Id, TargetSegmentId, new(), "owner");
 
         result.IsSuccess.Should().BeTrue();
-        var copy = _target.Proposals.Single();
+        var copy = ProposalsFor(_target.Id).Single();
         copy.SourceProposalId.Should().Be(_original.Id);
         copy.CopiedAtUtc!.Value.Kind.Should().Be(DateTimeKind.Utc);
         copy.CopiedAtUtc.Value.Should().BeOnOrAfter(before).And.BeOnOrBefore(DateTime.UtcNow);

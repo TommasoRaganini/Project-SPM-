@@ -13,7 +13,7 @@ public class ExperiencePackageVersion
     public const int MaxOperatorIdLength = 100;
     public const int MaxEditorIdLength = 100;
     public const int MaxOutcomeReasonLength = 1000;
-    public const decimal MaxPrice = 99_999_999.99m;
+    public const decimal MaxPrice = PriceRules.MaxPrice;
 
     public Guid Id { get; private set; }
     public Guid PackageId { get; private set; }
@@ -218,7 +218,7 @@ public class ExperiencePackageVersion
         return Result<ExperiencePackageVersion>.Success(this);
     }
 
-    public void TransitionTo(IPackageVersionState newState)
+    internal void TransitionTo(IPackageVersionState newState)
     {
         _state = newState ?? throw new ArgumentNullException(nameof(newState));
         Status = newState.Status;
@@ -290,10 +290,10 @@ public class ExperiencePackageVersion
 
     private static Result<decimal> ValidateBasicPrice(decimal? price)
     {
-        if (!price.HasValue || price.Value <= 0m)
+        if (!PriceRules.IsPositive(price))
             return Result<decimal>.Failure("Package price must be a numeric value greater than zero in euros per person.");
 
-        if (price.Value > MaxPrice || decimal.Round(price.Value, 2) != price.Value)
+        if (!PriceRules.IsWithinPrecision(price!.Value))
             return Result<decimal>.Failure($"Package price cannot exceed {MaxPrice.ToString("0.00", CultureInfo.InvariantCulture)} EUR or have more than two decimal places.");
 
         return Result<decimal>.Success(price.Value);

@@ -51,6 +51,12 @@ public class ExperiencePackageConfiguration : IEntityTypeConfiguration<Experienc
         builder.Ignore(x => x.LatestVersion);
         builder.Ignore(x => x.HasPendingModification);
 
+        builder.HasOne<Itinerary>()
+            .WithMany()
+            .HasForeignKey(x => x.ItineraryId)
+            .IsRequired()
+            .OnDelete(DeleteBehavior.Cascade);
+
         builder.HasOne<ItinerarySegment>()
             .WithMany()
             .HasForeignKey(x => x.SegmentId)

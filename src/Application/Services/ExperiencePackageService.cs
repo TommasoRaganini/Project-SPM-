@@ -2,17 +2,28 @@ using Application.DTOs.Requests;
 using Application.DTOs.Responses;
 using Application.Interfaces;
 using Domain.Common;
+using Domain.Entities;
 using Domain.States;
 
 namespace Application.Services;
 
 public class ExperiencePackageService : IExperiencePackageService
 {
-    private readonly IItineraryRepository _repository;
+    private readonly IItineraryRepository _itineraryRepository;
+    private readonly IExperienceProposalRepository _proposalRepository;
+    private readonly IExperiencePackageRepository _packageRepository;
+    private readonly TimeProvider _clock;
 
-    public ExperiencePackageService(IItineraryRepository repository)
+    public ExperiencePackageService(
+        IItineraryRepository itineraryRepository,
+        IExperienceProposalRepository proposalRepository,
+        IExperiencePackageRepository packageRepository,
+        TimeProvider? clock = null)
     {
-        _repository = repository;
+        _itineraryRepository = itineraryRepository;
+        _proposalRepository = proposalRepository;
+        _packageRepository = packageRepository;
+        _clock = clock ?? TimeProvider.System;
     }
 
     public async Task<Result<ExperiencePackageResponse>> CreatePackageAsync(
@@ -23,31 +34,45 @@ public class ExperiencePackageService : IExperiencePackageService
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(authenticatedOperatorId))
-            return Result<ExperiencePackageResponse>.Failure(
+            return Result<ExperiencePackageResponse>.Forbidden(
                 "Authentication as an economic operator is required.");
 
         if (request == null)
             return Result<ExperiencePackageResponse>.Failure("Package payload is required.");
 
-        var itinerary = await _repository.GetByIdAsync(itineraryId, cancellationToken);
+        var itinerary = await _itineraryRepository.GetByIdWithSegmentsAsync(itineraryId, cancellationToken);
         if (itinerary == null)
-            return Result<ExperiencePackageResponse>.Failure("Itinerary not found.");
+            return Result<ExperiencePackageResponse>.NotFound("Itinerary not found.");
 
         var operatorId = authenticatedOperatorId.Trim();
-        var createResult = itinerary.CreatePackage(
+        var targetCheck = itinerary.ValidateProposalSubmission(segmentId);
+        if (targetCheck.IsFailure)
+            return Result<ExperiencePackageResponse>.Failure(targetCheck.ErrorType, targetCheck.Errors);
+
+        var proposals = await _proposalRepository.GetByItineraryAsync(itineraryId, cancellationToken);
+        var resolvedResult = ExperiencePackage.ResolveProposalsForPackage(
+            request.ExperienceProposalIds, proposals, itinerary.Id, segmentId, operatorId);
+        if (resolvedResult.IsFailure)
+            return Result<ExperiencePackageResponse>.Failure(resolvedResult.ErrorType, resolvedResult.Errors);
+
+        var createResult = ExperiencePackage.Create(
+            itinerary.Id,
             segmentId,
             operatorId,
             request.Name,
             request.Price,
-            request.ExperienceProposalIds);
+            resolvedResult.Value!,
+            _clock.GetUtcNow().UtcDateTime);
 
         if (createResult.IsFailure)
-            return Result<ExperiencePackageResponse>.Failure(createResult.Errors);
+            return Result<ExperiencePackageResponse>.Failure(createResult.ErrorType, createResult.Errors);
 
         var package = createResult.Value!;
         var includedIds = package.CurrentVersion.Items.Select(i => i.ProposalId).ToList();
 
-        var saveOutcome = await _repository.TrySavePackageAsync(
+        await _packageRepository.AddAsync(package, cancellationToken);
+
+        var saveOutcome = await _packageRepository.TrySaveAsync(
             itinerary.Id,
             package.SegmentId,
             operatorId,
@@ -59,11 +84,11 @@ public class ExperiencePackageService : IExperiencePackageService
             return Result<ExperiencePackageResponse>.Failure(ClosedParticipationState.ClosedProposalRejectionMessage);
 
         if (saveOutcome == PackageSaveOutcome.IncludedProposalsChanged)
-            return Result<ExperiencePackageResponse>.Failure(
+            return Result<ExperiencePackageResponse>.Conflict(
                 "One or more included experiences changed status or price. Reload and try again.");
 
         return Result<ExperiencePackageResponse>.Success(
-            ExperiencePackageResponse.FromEntity(package, itinerary.Proposals));
+            ExperiencePackageResponse.FromEntity(package, proposals));
     }
 
     public async Task<Result<IReadOnlyList<ExperiencePackageResponse>>> GetOperatorPackagesAsync(
@@ -72,18 +97,23 @@ public class ExperiencePackageService : IExperiencePackageService
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(authenticatedOperatorId))
-            return Result<IReadOnlyList<ExperiencePackageResponse>>.Failure(
+            return Result<IReadOnlyList<ExperiencePackageResponse>>.Forbidden(
                 "Authentication as an economic operator is required.");
 
-        var itinerary = await _repository.GetByIdAsync(itineraryId, cancellationToken);
+        var itinerary = await _itineraryRepository.GetByIdWithSegmentsAsync(itineraryId, cancellationToken);
         if (itinerary == null)
-            return Result<IReadOnlyList<ExperiencePackageResponse>>.Failure("Itinerary not found.");
+            return Result<IReadOnlyList<ExperiencePackageResponse>>.NotFound("Itinerary not found.");
 
-        var packages = itinerary.GetPackagesForOperator(authenticatedOperatorId)
-            .Select(p => ExperiencePackageResponse.FromEntity(p, itinerary.Proposals))
+        var packages = await _packageRepository.GetByOperatorAsync(itineraryId, authenticatedOperatorId, cancellationToken);
+        var proposals = await _proposalRepository.GetByItineraryAsync(itineraryId, cancellationToken);
+
+        var result = packages
+            .OrderBy(p => p.CreatedAtUtc)
+            .ThenBy(p => p.Id)
+            .Select(p => ExperiencePackageResponse.FromEntity(p, proposals))
             .ToList();
 
-        return Result<IReadOnlyList<ExperiencePackageResponse>>.Success(packages);
+        return Result<IReadOnlyList<ExperiencePackageResponse>>.Success(result);
     }
 
     public async Task<Result<ExperiencePackageResponse>> GetOperatorPackageByIdAsync(
@@ -93,22 +123,24 @@ public class ExperiencePackageService : IExperiencePackageService
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(authenticatedOperatorId))
-            return Result<ExperiencePackageResponse>.Failure(
+            return Result<ExperiencePackageResponse>.Forbidden(
                 "Authentication as an economic operator is required.");
 
-        var itinerary = await _repository.GetByIdAsync(itineraryId, cancellationToken);
+        var itinerary = await _itineraryRepository.GetByIdWithSegmentsAsync(itineraryId, cancellationToken);
         if (itinerary == null)
-            return Result<ExperiencePackageResponse>.Failure("Itinerary not found.");
+            return Result<ExperiencePackageResponse>.NotFound("Itinerary not found.");
 
-        var package = itinerary.Packages.FirstOrDefault(p => p.Id == packageId);
+        var package = await _packageRepository.GetByIdAsync(itineraryId, packageId, cancellationToken);
         if (package == null)
-            return Result<ExperiencePackageResponse>.Failure("Package not found.");
+            return Result<ExperiencePackageResponse>.NotFound("Package not found.");
 
-        if (!string.Equals(package.OperatorId, authenticatedOperatorId.Trim(), StringComparison.Ordinal))
-            return Result<ExperiencePackageResponse>.Failure("Only the owning operator can access this package.");
+        if (!package.IsOwnedBy(authenticatedOperatorId))
+            return Result<ExperiencePackageResponse>.Forbidden("Only the owning operator can access this package.");
+
+        var proposals = await _proposalRepository.GetByItineraryAsync(itineraryId, cancellationToken);
 
         return Result<ExperiencePackageResponse>.Success(
-            ExperiencePackageResponse.FromEntity(package, itinerary.Proposals));
+            ExperiencePackageResponse.FromEntity(package, proposals));
     }
 
     public async Task<Result<ExperiencePackageResponse>> UpdatePendingPackageAsync(
@@ -119,31 +151,41 @@ public class ExperiencePackageService : IExperiencePackageService
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(authenticatedOperatorId))
-            return Result<ExperiencePackageResponse>.Failure(
+            return Result<ExperiencePackageResponse>.Forbidden(
                 "Authentication as an economic operator is required.");
 
         if (request == null)
             return Result<ExperiencePackageResponse>.Failure("Package payload is required.");
 
-        var itinerary = await _repository.GetByIdAsync(itineraryId, cancellationToken);
+        var itinerary = await _itineraryRepository.GetByIdWithSegmentsAsync(itineraryId, cancellationToken);
         if (itinerary == null)
-            return Result<ExperiencePackageResponse>.Failure("Itinerary not found.");
+            return Result<ExperiencePackageResponse>.NotFound("Itinerary not found.");
+
+        var package = await _packageRepository.GetByIdAsync(itineraryId, packageId, cancellationToken);
+        if (package == null)
+            return Result<ExperiencePackageResponse>.NotFound("Package not found.");
 
         var operatorId = authenticatedOperatorId.Trim();
-        var updateResult = itinerary.UpdatePendingPackage(
-            packageId,
-            operatorId,
-            request.Name,
-            request.Price,
-            request.ExperienceProposalIds);
+        if (!package.IsOwnedBy(operatorId))
+            return Result<ExperiencePackageResponse>.Forbidden("Only the owning operator can modify this package.");
 
+        var targetCheck = itinerary.ValidateProposalSubmission(package.SegmentId);
+        if (targetCheck.IsFailure)
+            return Result<ExperiencePackageResponse>.Failure(targetCheck.ErrorType, targetCheck.Errors);
+
+        var proposals = await _proposalRepository.GetByItineraryAsync(itineraryId, cancellationToken);
+        var resolvedResult = ExperiencePackage.ResolveProposalsForPackage(
+            request.ExperienceProposalIds, proposals, itinerary.Id, package.SegmentId, operatorId);
+        if (resolvedResult.IsFailure)
+            return Result<ExperiencePackageResponse>.Failure(resolvedResult.ErrorType, resolvedResult.Errors);
+
+        var updateResult = package.UpdatePendingVersion(request.Name, request.Price, resolvedResult.Value!);
         if (updateResult.IsFailure)
-            return Result<ExperiencePackageResponse>.Failure(updateResult.Errors);
+            return Result<ExperiencePackageResponse>.Failure(updateResult.ErrorType, updateResult.Errors);
 
-        var package = updateResult.Value!;
         var includedIds = package.CurrentVersion.Items.Select(i => i.ProposalId).ToList();
 
-        var saveOutcome = await _repository.TrySavePackageAsync(
+        var saveOutcome = await _packageRepository.TrySaveAsync(
             itinerary.Id,
             package.SegmentId,
             operatorId,
@@ -155,11 +197,11 @@ public class ExperiencePackageService : IExperiencePackageService
             return Result<ExperiencePackageResponse>.Failure(ClosedParticipationState.ClosedProposalRejectionMessage);
 
         if (saveOutcome == PackageSaveOutcome.IncludedProposalsChanged)
-            return Result<ExperiencePackageResponse>.Failure(
+            return Result<ExperiencePackageResponse>.Conflict(
                 "One or more included experiences changed status or price. Reload and try again.");
 
         return Result<ExperiencePackageResponse>.Success(
-            ExperiencePackageResponse.FromEntity(package, itinerary.Proposals));
+            ExperiencePackageResponse.FromEntity(package, proposals));
     }
 
     public async Task<Result<ExperiencePackageResponse>> DeletePackageAsync(
@@ -169,21 +211,26 @@ public class ExperiencePackageService : IExperiencePackageService
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(authenticatedOperatorId))
-            return Result<ExperiencePackageResponse>.Failure(
+            return Result<ExperiencePackageResponse>.Forbidden(
                 "Authentication as an economic operator is required.");
 
-        var itinerary = await _repository.GetByIdAsync(itineraryId, cancellationToken);
+        var itinerary = await _itineraryRepository.GetByIdWithSegmentsAsync(itineraryId, cancellationToken);
         if (itinerary == null)
-            return Result<ExperiencePackageResponse>.Failure("Itinerary not found.");
+            return Result<ExperiencePackageResponse>.NotFound("Itinerary not found.");
 
-        var withdrawResult = itinerary.WithdrawPackage(packageId, authenticatedOperatorId.Trim());
+        var package = await _packageRepository.GetByIdAsync(itineraryId, packageId, cancellationToken);
+        if (package == null)
+            return Result<ExperiencePackageResponse>.NotFound("Package not found.");
+
+        var withdrawResult = package.Withdraw(authenticatedOperatorId.Trim(), _clock.GetUtcNow().UtcDateTime);
         if (withdrawResult.IsFailure)
-            return Result<ExperiencePackageResponse>.Failure(withdrawResult.Errors);
+            return Result<ExperiencePackageResponse>.Failure(withdrawResult.ErrorType, withdrawResult.Errors);
 
-        await _repository.SaveChangesAsync(cancellationToken);
+        await _packageRepository.SaveChangesAsync(cancellationToken);
 
+        var proposals = await _proposalRepository.GetByItineraryAsync(itineraryId, cancellationToken);
         return Result<ExperiencePackageResponse>.Success(
-            ExperiencePackageResponse.FromEntity(withdrawResult.Value!, itinerary.Proposals));
+            ExperiencePackageResponse.FromEntity(withdrawResult.Value!, proposals));
     }
 
     public async Task<Result<ExperiencePackageResponse>> RequestModificationAsync(
@@ -194,32 +241,54 @@ public class ExperiencePackageService : IExperiencePackageService
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(authenticatedOperatorId))
-            return Result<ExperiencePackageResponse>.Failure(
+            return Result<ExperiencePackageResponse>.Forbidden(
                 "Authentication as an economic operator is required.");
 
         if (request == null)
             return Result<ExperiencePackageResponse>.Failure("Modification payload is required.");
 
-        var itinerary = await _repository.GetByIdAsync(itineraryId, cancellationToken);
+        var itinerary = await _itineraryRepository.GetByIdWithSegmentsAsync(itineraryId, cancellationToken);
         if (itinerary == null)
-            return Result<ExperiencePackageResponse>.Failure("Itinerary not found.");
+            return Result<ExperiencePackageResponse>.NotFound("Itinerary not found.");
+
+        var package = await _packageRepository.GetByIdAsync(itineraryId, packageId, cancellationToken);
+        if (package == null)
+            return Result<ExperiencePackageResponse>.NotFound("Package not found.");
 
         var operatorId = authenticatedOperatorId.Trim();
-        var modificationResult = itinerary.RequestPackageModification(
-            packageId,
-            operatorId,
+        if (!package.IsOwnedBy(operatorId))
+            return Result<ExperiencePackageResponse>.Forbidden("Only the owning operator can modify this package.");
+
+        var targetCheck = itinerary.ValidateProposalSubmission(package.SegmentId);
+        if (targetCheck.IsFailure)
+            return Result<ExperiencePackageResponse>.Failure(targetCheck.ErrorType, targetCheck.Errors);
+
+        var proposals = await _proposalRepository.GetByItineraryAsync(itineraryId, cancellationToken);
+
+        IReadOnlyList<ExperienceProposal>? resolvedProposals = null;
+        if (request.ExperienceProposalIds != null)
+        {
+            var resolvedResult = ExperiencePackage.ResolveProposalsForPackage(
+                request.ExperienceProposalIds, proposals, itinerary.Id, package.SegmentId, operatorId);
+            if (resolvedResult.IsFailure)
+                return Result<ExperiencePackageResponse>.Failure(resolvedResult.ErrorType, resolvedResult.Errors);
+            resolvedProposals = resolvedResult.Value!;
+        }
+
+        var modificationResult = package.RequestModification(
             request.Name,
             request.Price,
-            request.ExperienceProposalIds);
+            resolvedProposals,
+            proposals,
+            _clock.GetUtcNow().UtcDateTime);
 
         if (modificationResult.IsFailure)
-            return Result<ExperiencePackageResponse>.Failure(modificationResult.Errors);
+            return Result<ExperiencePackageResponse>.Failure(modificationResult.ErrorType, modificationResult.Errors);
 
-        var package = modificationResult.Value!;
         var pending = package.PendingVersion!;
         var includedIds = pending.Items.Select(i => i.ProposalId).ToList();
 
-        var saveOutcome = await _repository.TrySavePackageModificationAsync(
+        var saveOutcome = await _packageRepository.TrySaveModificationAsync(
             itinerary.Id,
             package.Id,
             pending.VersionNumber,
@@ -233,19 +302,19 @@ public class ExperiencePackageService : IExperiencePackageService
             return Result<ExperiencePackageResponse>.Failure(ClosedParticipationState.ClosedProposalRejectionMessage);
 
         if (saveOutcome == PackageSaveOutcome.PendingModificationAlreadyExists)
-            return Result<ExperiencePackageResponse>.Failure(
+            return Result<ExperiencePackageResponse>.Conflict(
                 "A modification is already pending approval for this package. Only one modification can be pending at a time.");
 
         if (saveOutcome == PackageSaveOutcome.PackageStateChanged)
-            return Result<ExperiencePackageResponse>.Failure(
+            return Result<ExperiencePackageResponse>.Conflict(
                 "Package changed during this request. Reload the package and try again.");
 
         if (saveOutcome == PackageSaveOutcome.IncludedProposalsChanged)
-            return Result<ExperiencePackageResponse>.Failure(
+            return Result<ExperiencePackageResponse>.Conflict(
                 "One or more included experiences changed status or price. Reload and try again.");
 
         return Result<ExperiencePackageResponse>.Success(
-            ExperiencePackageResponse.FromEntity(package, itinerary.Proposals));
+            ExperiencePackageResponse.FromEntity(package, proposals));
     }
 
     public async Task<Result<IReadOnlyList<ExperiencePackageResponse>>> GetPackagesForModerationAsync(
@@ -253,24 +322,26 @@ public class ExperiencePackageService : IExperiencePackageService
         string authenticatedEditorId,
         CancellationToken cancellationToken = default)
     {
-        var itinerary = await _repository.GetByIdAsync(itineraryId, cancellationToken);
+        var itinerary = await _itineraryRepository.GetByIdWithSegmentsAsync(itineraryId, cancellationToken);
         if (itinerary == null)
-            return Result<IReadOnlyList<ExperiencePackageResponse>>.Failure("Itinerary not found.");
+            return Result<IReadOnlyList<ExperiencePackageResponse>>.NotFound("Itinerary not found.");
 
-        if (string.IsNullOrWhiteSpace(authenticatedEditorId) ||
-            !string.Equals(itinerary.ResponsibleEditorId, authenticatedEditorId.Trim(), StringComparison.Ordinal))
+        if (!itinerary.IsResponsibleEditor(authenticatedEditorId))
         {
-            return Result<IReadOnlyList<ExperiencePackageResponse>>.Failure(
+            return Result<IReadOnlyList<ExperiencePackageResponse>>.Forbidden(
                 "You are not authorized to moderate packages for this itinerary.");
         }
 
-        var packages = itinerary.Packages
+        var packages = await _packageRepository.GetByItineraryAsync(itineraryId, cancellationToken);
+        var proposals = await _proposalRepository.GetByItineraryAsync(itineraryId, cancellationToken);
+
+        var result = packages
             .OrderBy(p => p.CreatedAtUtc)
             .ThenBy(p => p.Id)
-            .Select(p => ExperiencePackageResponse.FromEntity(p, itinerary.Proposals))
+            .Select(p => ExperiencePackageResponse.FromEntity(p, proposals))
             .ToList();
 
-        return Result<IReadOnlyList<ExperiencePackageResponse>>.Success(packages);
+        return Result<IReadOnlyList<ExperiencePackageResponse>>.Success(result);
     }
 
     public async Task<Result<ExperiencePackageResponse>> ApprovePackageVersionAsync(
@@ -280,43 +351,53 @@ public class ExperiencePackageService : IExperiencePackageService
         string authenticatedEditorId,
         CancellationToken cancellationToken = default)
     {
-        var itinerary = await _repository.GetByIdAsync(itineraryId, cancellationToken);
+        var itinerary = await _itineraryRepository.GetByIdWithSegmentsAsync(itineraryId, cancellationToken);
         if (itinerary == null)
-            return Result<ExperiencePackageResponse>.Failure("Itinerary not found.");
+            return Result<ExperiencePackageResponse>.NotFound("Itinerary not found.");
 
-        var validation = itinerary.ValidatePackageVersionApproval(packageId, versionId, authenticatedEditorId);
-        if (validation.IsFailure)
-            return Result<ExperiencePackageResponse>.Failure(validation.Errors);
+        if (!itinerary.IsResponsibleEditor(authenticatedEditorId))
+        {
+            return Result<ExperiencePackageResponse>.Forbidden(
+                "You are not authorized to moderate packages for this itinerary.");
+        }
 
-        var (package, pendingVersion, previousApproved) = validation.Value;
-        var includedIds = pendingVersion.Items.Select(i => i.ProposalId).ToList();
+        var package = await _packageRepository.GetByIdAsync(itineraryId, packageId, cancellationToken);
+        if (package == null)
+            return Result<ExperiencePackageResponse>.NotFound("Package not found.");
+
+        var proposals = await _proposalRepository.GetByItineraryAsync(itineraryId, cancellationToken);
         var editorId = authenticatedEditorId.Trim();
 
-        var saveOutcome = await _repository.TryApprovePackageVersionAsync(
+        var validation = package.ValidatePendingVersionForApproval(versionId, editorId, proposals);
+        if (validation.IsFailure)
+            return Result<ExperiencePackageResponse>.Failure(validation.ErrorType, validation.Errors);
+
+        var (pendingVersion, previousApproved) = validation.Value;
+        var includedIds = pendingVersion.Items.Select(i => i.ProposalId).ToList();
+
+        var saveOutcome = await _packageRepository.TryApproveVersionAsync(
             itinerary.Id,
             package.Id,
             package.SegmentId,
             package.OperatorId,
             includedIds,
             pendingVersion.Price,
-            archivePrevious: previousApproved != null ? () => previousApproved.Archive() : null,
-            approveNew: () =>
-            {
-                pendingVersion.Approve(editorId);
-                package.ClearRequiresUpdate();
-            },
+            package,
+            pendingVersion,
+            previousApproved,
+            editorId,
             cancellationToken);
 
         if (saveOutcome == PackageSaveOutcome.PackageStateChanged)
-            return Result<ExperiencePackageResponse>.Failure(
+            return Result<ExperiencePackageResponse>.Conflict(
                 "Package changed during this request. Reload the package and try again.");
 
         if (saveOutcome == PackageSaveOutcome.IncludedProposalsChanged)
-            return Result<ExperiencePackageResponse>.Failure(
+            return Result<ExperiencePackageResponse>.Conflict(
                 "One or more included experiences changed status or price. Reload and try again.");
 
         return Result<ExperiencePackageResponse>.Success(
-            ExperiencePackageResponse.FromEntity(package, itinerary.Proposals));
+            ExperiencePackageResponse.FromEntity(package, proposals));
     }
 
     public async Task<Result<ExperiencePackageResponse>> RejectPackageVersionAsync(
@@ -327,23 +408,32 @@ public class ExperiencePackageService : IExperiencePackageService
         string authenticatedEditorId,
         CancellationToken cancellationToken = default)
     {
-        var itinerary = await _repository.GetByIdAsync(itineraryId, cancellationToken);
+        var itinerary = await _itineraryRepository.GetByIdWithSegmentsAsync(itineraryId, cancellationToken);
         if (itinerary == null)
-            return Result<ExperiencePackageResponse>.Failure("Itinerary not found.");
+            return Result<ExperiencePackageResponse>.NotFound("Itinerary not found.");
 
-        var rejectResult = itinerary.RejectPackageVersion(
-            packageId,
+        if (!itinerary.IsResponsibleEditor(authenticatedEditorId))
+        {
+            return Result<ExperiencePackageResponse>.Forbidden(
+                "You are not authorized to moderate packages for this itinerary.");
+        }
+
+        var package = await _packageRepository.GetByIdAsync(itineraryId, packageId, cancellationToken);
+        if (package == null)
+            return Result<ExperiencePackageResponse>.NotFound("Package not found.");
+
+        var rejectResult = package.RejectVersion(
             versionId,
-            authenticatedEditorId,
-            request?.Reason);
-
+            authenticatedEditorId.Trim(),
+            request?.Reason,
+            _clock.GetUtcNow().UtcDateTime);
         if (rejectResult.IsFailure)
-            return Result<ExperiencePackageResponse>.Failure(rejectResult.Errors);
+            return Result<ExperiencePackageResponse>.Failure(rejectResult.ErrorType, rejectResult.Errors);
 
-        await _repository.SaveChangesAsync(cancellationToken);
+        await _packageRepository.SaveChangesAsync(cancellationToken);
 
+        var proposals = await _proposalRepository.GetByItineraryAsync(itineraryId, cancellationToken);
         return Result<ExperiencePackageResponse>.Success(
-            ExperiencePackageResponse.FromEntity(rejectResult.Value!, itinerary.Proposals));
+            ExperiencePackageResponse.FromEntity(package, proposals));
     }
 }
-

@@ -17,8 +17,10 @@ public class US09_ExperiencePackageServiceTests
     public async Task CreateGetUpdateDelete_ShouldPersistAndRespectOwnership()
     {
         var repo = new InMemoryItineraryRepository();
-        var service = new ExperiencePackageService(repo);
-        var (itinerary, segmentId, p1, p2, p3) = await SeedItineraryAsync(repo);
+        var proposalRepo = new InMemoryExperienceProposalRepository(repo);
+        var packageRepo = new InMemoryExperiencePackageRepository(repo, proposalRepo);
+        var service = new ExperiencePackageService(repo, proposalRepo, packageRepo);
+        var (itinerary, segmentId, p1, p2, p3) = await SeedItineraryAsync(repo, proposalRepo);
 
         var create = await service.CreatePackageAsync(
             itinerary.Id, segmentId,
@@ -70,7 +72,9 @@ public class US09_ExperiencePackageServiceTests
     public async Task CreatePackage_MissingOperatorOrItinerary_ShouldReturnExpectedErrors()
     {
         var repo = new InMemoryItineraryRepository();
-        var service = new ExperiencePackageService(repo);
+        var proposalRepo = new InMemoryExperienceProposalRepository(repo);
+        var packageRepo = new InMemoryExperiencePackageRepository(repo, proposalRepo);
+        var service = new ExperiencePackageService(repo, proposalRepo, packageRepo);
 
         var unauth = await service.CreatePackageAsync(
             Guid.NewGuid(), Guid.NewGuid(),
@@ -86,7 +90,8 @@ public class US09_ExperiencePackageServiceTests
     }
 
     private static async Task<(Itinerary, Guid SegmentId, ExperienceProposal, ExperienceProposal, ExperienceProposal)> SeedItineraryAsync(
-        InMemoryItineraryRepository repo)
+        InMemoryItineraryRepository repo,
+        InMemoryExperienceProposalRepository proposalRepo)
     {
         var itinerary = Itinerary.CreateDraft("Trail", "Food", "Desc", "Tuscany", EditorId).Value!;
         itinerary.AddStop("A", "Start", 43.0, 11.0);
@@ -95,15 +100,17 @@ public class US09_ExperiencePackageServiceTests
         itinerary.OpenParticipation(EditorId);
         var segId = itinerary.GetOrderedSegments().Single().Id;
 
-        var p1 = itinerary.SubmitProposal(segId, OperatorId, "Wine", "D1", 43.0, 11.0, ExperiencePricingType.Paid, 20m).Value!;
-        var p2 = itinerary.SubmitProposal(segId, OperatorId, "Oil", "D2", 43.0, 11.0, ExperiencePricingType.Paid, 30m).Value!;
-        var p3 = itinerary.SubmitProposal(segId, OperatorId, "Dinner", "D3", 43.0, 11.0, ExperiencePricingType.Paid, 40m).Value!;
+        var p1 = ExperienceProposal.Create(itinerary.Id, segId, OperatorId, "Wine", "D1", 43.0, 11.0, ExperiencePricingType.Paid, 20m).Value!;
+        var p2 = ExperienceProposal.Create(itinerary.Id, segId, OperatorId, "Oil", "D2", 43.0, 11.0, ExperiencePricingType.Paid, 30m).Value!;
+        var p3 = ExperienceProposal.Create(itinerary.Id, segId, OperatorId, "Dinner", "D3", 43.0, 11.0, ExperiencePricingType.Paid, 40m).Value!;
         p1.TransitionTo(new ApprovedProposalState());
         p2.TransitionTo(new ApprovedProposalState());
         p3.TransitionTo(new ApprovedProposalState());
 
         await repo.AddAsync(itinerary);
+        await proposalRepo.AddAsync(p1);
+        await proposalRepo.AddAsync(p2);
+        await proposalRepo.AddAsync(p3);
         return (itinerary, segId, p1, p2, p3);
     }
 }
-

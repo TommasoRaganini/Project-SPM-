@@ -10,22 +10,27 @@ namespace Domain.Tests;
 public class US11_CancellationDeadlineServiceTests
 {
     private readonly InMemoryItineraryRepository _repository = new();
-    private readonly ItineraryService _service;
+    private readonly InMemoryExperienceProposalRepository _proposalRepository;
+    private readonly InMemoryExperiencePackageRepository _packageRepository;
+    private readonly ExperienceProposalService _service;
     private readonly Itinerary _itinerary;
     private readonly ExperienceProposal _proposal;
 
     public US11_CancellationDeadlineServiceTests()
     {
+        _proposalRepository = new InMemoryExperienceProposalRepository(_repository);
+        _packageRepository = new InMemoryExperiencePackageRepository(_repository, _proposalRepository);
         _itinerary = Itinerary.CreateDraft("Trail", "Nature", "Route", "Italy", "editor").Value!;
         _itinerary.AddStop("First", "Start", 41, 12);
         _itinerary.AddStop("Second", "Middle", 42, 13);
         _itinerary.AddStop("Third", "End", 43, 14);
         _itinerary.Publish();
         _itinerary.OpenParticipation("editor");
-        _proposal = _itinerary.SubmitProposal(_itinerary.Segments.First().Id, "owner",
+        _proposal = ExperienceProposal.Create(_itinerary.Id, _itinerary.Segments.First().Id, "owner",
             "Tour", "Museum visit", 43, 11, cancellationDeadlineHours: 12).Value!;
         _repository.Items.Add(_itinerary);
-        _service = new ItineraryService(_repository);
+        _proposalRepository.Items.Add(_proposal);
+        _service = new ExperienceProposalService(_repository, _proposalRepository, _packageRepository);
     }
 
     [Fact]
@@ -39,7 +44,7 @@ public class US11_CancellationDeadlineServiceTests
         result.IsSuccess.Should().BeTrue();
         result.Value!.CancellationDeadlineHours.Should().Be(36);
         _proposal.Status.Should().Be(ProposalStatus.Approved);
-        _repository.SaveCount.Should().Be(1);
+        _proposalRepository.SaveCount.Should().Be(1);
     }
 
     [Theory]
@@ -53,7 +58,7 @@ public class US11_CancellationDeadlineServiceTests
 
         result.IsFailure.Should().BeTrue();
         _proposal.CancellationDeadlineHours.Should().Be(12);
-        _repository.SaveCount.Should().Be(0);
+        _proposalRepository.SaveCount.Should().Be(0);
     }
 
     [Fact]
@@ -96,7 +101,7 @@ public class US11_CancellationDeadlineServiceTests
         missingOperator.IsFailure.Should().BeTrue();
         missingOperator.Errors.Should().Contain("Authenticated operator is required.");
 
-        _repository.SaveCount.Should().Be(0);
+        _proposalRepository.SaveCount.Should().Be(0);
     }
 
     [Theory]
@@ -114,14 +119,14 @@ public class US11_CancellationDeadlineServiceTests
         result.Errors.Should().Contain("The proposal cannot be modified in its current state.");
         _proposal.CancellationDeadlineHours.Should().Be(12);
         _proposal.Status.Should().Be(status);
-        _repository.SaveCount.Should().Be(0);
+        _proposalRepository.SaveCount.Should().Be(0);
     }
 
     [Fact]
     public async Task AC02_CopyWithNegativeDeadline_ShouldFailWithoutCreatingProposal()
     {
         var target = _itinerary.Segments.Single(s => s.Id != _proposal.SegmentId);
-        var initialCount = _itinerary.Proposals.Count;
+        var initialCount = _proposalRepository.Items.Count;
 
         var result = await _service.CopyProposalAsync(
             _itinerary.Id,
@@ -133,21 +138,25 @@ public class US11_CancellationDeadlineServiceTests
 
         result.IsFailure.Should().BeTrue();
         result.Errors.Should().Contain("CancellationDeadlineHours must be a non-negative integer.");
-        _itinerary.Proposals.Should().HaveCount(initialCount);
-        _repository.SaveCount.Should().Be(0);
+        _proposalRepository.Items.Should().HaveCount(initialCount);
+        _proposalRepository.SaveCount.Should().Be(0);
     }
 
     [Fact]
     public async Task AC05_PackageResponses_ShouldExposeUpdatedCancellationDeadline()
     {
         _proposal.Approve();
-        var second = _itinerary.SubmitProposal(_proposal.SegmentId, "owner", "Lunch", "Local cuisine",
+        var second = ExperienceProposal.Create(_itinerary.Id, _proposal.SegmentId, "owner", "Lunch", "Local cuisine",
             43, 11, ExperiencePricingType.Paid, 25m).Value!;
         second.Approve();
-        var package = _itinerary.CreatePackage(_proposal.SegmentId, "owner", "Combo", 15m,
-            new[] { _proposal.Id, second.Id }).Value!;
-        _itinerary.ApprovePackageVersion(package.Id, package.CurrentVersion.Id, "editor");
-        var packageService = new ExperiencePackageService(_repository);
+        _proposalRepository.Items.Add(second);
+
+        var package = ExperiencePackage.Create(_itinerary.Id, _proposal.SegmentId, "owner", "Combo", 15m,
+            new[] { _proposal, second }).Value!;
+        package.ApproveVersion(package.CurrentVersion.Id, "editor", _proposalRepository.Items);
+        _packageRepository.Items.Add(package);
+
+        var packageService = new ExperiencePackageService(_repository, _proposalRepository, _packageRepository);
 
         foreach (var hours in new int?[] { 12, 0, null })
         {

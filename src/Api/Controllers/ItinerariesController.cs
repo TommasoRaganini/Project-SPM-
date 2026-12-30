@@ -1,4 +1,3 @@
-using Api.Filters;
 using Application.DTOs.Requests;
 using Application.DTOs.Responses;
 using Application.Interfaces;
@@ -8,7 +7,7 @@ namespace Api.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public class ItinerariesController : ControllerBase
+public class ItinerariesController : ApiControllerBase
 {
     private readonly IItineraryService _itineraryService;
 
@@ -29,21 +28,12 @@ public class ItinerariesController : ControllerBase
         [FromHeader(Name = "X-Editor-Id")] string? headerEditorId,
         CancellationToken cancellationToken)
     {
-        var editorId = headerEditorId ?? string.Empty;
-
         var result = await _itineraryService.CreateDraftAsync(
-            request, editorId, cancellationToken);
+            request, headerEditorId ?? string.Empty, cancellationToken);
 
-        if (result.IsFailure)
-        {
-            return BadRequest(new { errors = result.Errors });
-        }
-
-        return CreatedAtAction(
-            nameof(GetById),
-            new { id = result.Value!.Id },
-            result.Value
-        );
+        return result.IsSuccess
+            ? CreatedAtAction(nameof(GetById), new { id = result.Value!.Id }, result.Value)
+            : ToErrorResult(result);
     }
 
     /// <summary>
@@ -61,54 +51,7 @@ public class ItinerariesController : ControllerBase
         var result = await _itineraryService.GetDraftByIdAsync(
             id, editorId ?? string.Empty, cancellationToken);
 
-        if (result.IsFailure)
-        {
-            var error = result.Errors.FirstOrDefault();
-
-            if (error == "Itinerary not found.")
-                return NotFound(new { error });
-
-            return StatusCode(
-                StatusCodes.Status403Forbidden,
-                new { error });
-        }
-
-        return Ok(result.Value);
-    }
-
-    /// <summary>
-    /// Retrieves the public catalog of published itineraries.
-    /// </summary>
-    [HttpGet("public-catalog")]
-    [ProducesResponseType(typeof(PublicCatalogResponse), StatusCodes.Status200OK)]
-    public async Task<IActionResult> GetPublicCatalog(
-        CancellationToken cancellationToken)
-    {
-        var catalog = await _itineraryService.GetPublicCatalogAsync(
-            cancellationToken);
-
-        return Ok(catalog);
-    }
-
-    /// <summary>
-    /// Retrieves details of a published itinerary and its ordered stops for public viewing.
-    /// </summary>
-    [HttpGet("public-catalog/{id:guid}")]
-    [ProducesResponseType(typeof(PublicItineraryDetailResponse), StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> GetPublishedById(
-        [FromRoute] Guid id,
-        CancellationToken cancellationToken)
-    {
-        var result = await _itineraryService.GetPublishedItineraryByIdAsync(
-            id, cancellationToken);
-
-        if (result.IsFailure)
-        {
-            return NotFound(new { error = result.Errors.FirstOrDefault() });
-        }
-
-        return Ok(result.Value);
+        return ToActionResult(result);
     }
 
     /// <summary>
@@ -125,24 +68,9 @@ public class ItinerariesController : ControllerBase
         CancellationToken cancellationToken)
     {
         var result = await _itineraryService.PublishItineraryAsync(
-            id,
-            editorId ?? string.Empty,
-            cancellationToken);
+            id, editorId ?? string.Empty, cancellationToken);
 
-        if (result.IsFailure)
-        {
-            var error = result.Errors.FirstOrDefault();
-
-            if (error == "Itinerary not found.")
-                return NotFound(new { error });
-
-            if (error == "You are not authorized to publish this itinerary.")
-                return StatusCode(StatusCodes.Status403Forbidden, new { error });
-
-            return BadRequest(new { errors = result.Errors });
-        }
-
-        return Ok(result.Value);
+        return ToActionResult(result);
     }
 
     /// <summary>
@@ -160,30 +88,11 @@ public class ItinerariesController : ControllerBase
         CancellationToken cancellationToken)
     {
         var result = await _itineraryService.AddStopAsync(
-            id,
-            request,
-            editorId ?? string.Empty,
-            cancellationToken);
+            id, request, editorId ?? string.Empty, cancellationToken);
 
-        if (result.IsFailure)
-        {
-            var error = result.Errors.FirstOrDefault();
-
-            if (error == "Itinerary not found.")
-                return NotFound(new { error });
-
-            if (error == "You are not authorized to modify this itinerary.")
-                return StatusCode(
-                    StatusCodes.Status403Forbidden,
-                    new { error });
-
-            return BadRequest(new { errors = result.Errors });
-        }
-
-        return CreatedAtAction(
-            nameof(GetStops),
-            new { id },
-            result.Value);
+        return result.IsSuccess
+            ? CreatedAtAction(nameof(GetStops), new { id }, result.Value)
+            : ToErrorResult(result);
     }
 
     /// <summary>
@@ -202,31 +111,9 @@ public class ItinerariesController : ControllerBase
         CancellationToken cancellationToken)
     {
         var result = await _itineraryService.UpdateStopAsync(
-            id,
-            stopId,
-            request,
-            editorId ?? string.Empty,
-            cancellationToken);
+            id, stopId, request, editorId ?? string.Empty, cancellationToken);
 
-        if (result.IsFailure)
-        {
-            var error = result.Errors.FirstOrDefault();
-
-            if (error == "Itinerary not found.")
-                return NotFound(new { error });
-
-            if (error == "You are not authorized to modify this itinerary.")
-                return StatusCode(
-                    StatusCodes.Status403Forbidden,
-                    new { error });
-
-            if (error == "Stop not found.")
-                return NotFound(new { error });
-
-            return BadRequest(new { errors = result.Errors });
-        }
-
-        return Ok(result.Value);
+        return ToActionResult(result);
     }
 
     /// <summary>
@@ -241,22 +128,8 @@ public class ItinerariesController : ControllerBase
         [FromHeader(Name = "X-Editor-Id")] string? editorId,
         CancellationToken cancellationToken)
     {
-        var result = await _itineraryService.GetStopsAsync(
-            id, editorId, cancellationToken);
-
-        if (result.IsFailure)
-        {
-            var error = result.Errors.FirstOrDefault();
-
-            if (error == "Itinerary not found.")
-                return NotFound(new { error });
-
-            return StatusCode(
-                StatusCodes.Status403Forbidden,
-                new { error });
-        }
-
-        return Ok(result.Value);
+        var result = await _itineraryService.GetStopsAsync(id, editorId, cancellationToken);
+        return ToActionResult(result);
     }
 
     /// <summary>
@@ -276,17 +149,7 @@ public class ItinerariesController : ControllerBase
         var result = await _itineraryService.ReorderStopsAsync(
             id, request, editorId ?? string.Empty, cancellationToken);
 
-        if (result.IsSuccess)
-            return Ok(result.Value);
-
-        var error = result.Errors.FirstOrDefault();
-        if (error == "Itinerary not found.")
-            return NotFound(new { error });
-
-        if (error == "You are not authorized to modify this itinerary.")
-            return StatusCode(StatusCodes.Status403Forbidden, new { error });
-
-        return BadRequest(new { errors = result.Errors });
+        return ToActionResult(result);
     }
 
     /// <summary>
@@ -302,19 +165,7 @@ public class ItinerariesController : ControllerBase
         CancellationToken cancellationToken)
     {
         var result = await _itineraryService.GetSegmentsAsync(id, editorId, cancellationToken);
-        if (result.IsFailure)
-        {
-            var error = result.Errors.FirstOrDefault();
-
-            if (error == "Itinerary not found.")
-                return NotFound(new { error });
-
-            return StatusCode(
-                StatusCodes.Status403Forbidden,
-                new { error });
-        }
-
-        return Ok(result.Value);
+        return ToActionResult(result);
     }
 
     /// <summary>
@@ -330,17 +181,7 @@ public class ItinerariesController : ControllerBase
         CancellationToken cancellationToken)
     {
         var result = await _itineraryService.GetDetailedSegmentsAsync(id, editorId, cancellationToken);
-        if (result.IsFailure)
-        {
-            var error = result.Errors.FirstOrDefault();
-
-            if (error == "Itinerary not found.")
-                return NotFound(new { error });
-
-            return StatusCode(StatusCodes.Status403Forbidden, new { error });
-        }
-
-        return Ok(result.Value);
+        return ToActionResult(result);
     }
 
     /// <summary>
@@ -357,24 +198,9 @@ public class ItinerariesController : ControllerBase
         CancellationToken cancellationToken)
     {
         var result = await _itineraryService.OpenParticipationAsync(
-            id,
-            editorId ?? string.Empty,
-            cancellationToken);
+            id, editorId ?? string.Empty, cancellationToken);
 
-        if (result.IsFailure)
-        {
-            var error = result.Errors.FirstOrDefault();
-
-            if (error == "Itinerary not found.")
-                return NotFound(new { error });
-
-            if (error == "You are not authorized to modify participation for this itinerary.")
-                return StatusCode(StatusCodes.Status403Forbidden, new { error });
-
-            return BadRequest(new { errors = result.Errors });
-        }
-
-        return Ok(result.Value);
+        return ToActionResult(result);
     }
 
     /// <summary>
@@ -391,24 +217,9 @@ public class ItinerariesController : ControllerBase
         CancellationToken cancellationToken)
     {
         var result = await _itineraryService.CloseParticipationAsync(
-            id,
-            editorId ?? string.Empty,
-            cancellationToken);
+            id, editorId ?? string.Empty, cancellationToken);
 
-        if (result.IsFailure)
-        {
-            var error = result.Errors.FirstOrDefault();
-
-            if (error == "Itinerary not found.")
-                return NotFound(new { error });
-
-            if (error == "You are not authorized to modify participation for this itinerary.")
-                return StatusCode(StatusCodes.Status403Forbidden, new { error });
-
-            return BadRequest(new { errors = result.Errors });
-        }
-
-        return Ok(result.Value);
+        return ToActionResult(result);
     }
 
     /// <summary>
@@ -431,20 +242,7 @@ public class ItinerariesController : ControllerBase
             editorId ?? string.Empty,
             cancellationToken);
 
-        if (result.IsFailure)
-        {
-            var error = result.Errors.FirstOrDefault();
-
-            if (error == "Itinerary not found.")
-                return NotFound(new { error });
-
-            if (error == "You are not authorized to modify participation for this itinerary.")
-                return StatusCode(StatusCodes.Status403Forbidden, new { error });
-
-            return BadRequest(new { errors = result.Errors });
-        }
-
-        return Ok(result.Value);
+        return ToActionResult(result);
     }
 
     /// <summary>
@@ -459,22 +257,8 @@ public class ItinerariesController : ControllerBase
         [FromHeader(Name = "X-Editor-Id")] string? editorId,
         CancellationToken cancellationToken)
     {
-        var result = await _itineraryService.GetParticipationAsync(
-            id,
-            editorId,
-            cancellationToken);
-
-        if (result.IsFailure)
-        {
-            var error = result.Errors.FirstOrDefault();
-
-            if (error == "Itinerary not found.")
-                return NotFound(new { error });
-
-            return StatusCode(StatusCodes.Status403Forbidden, new { error });
-        }
-
-        return Ok(result.Value);
+        var result = await _itineraryService.GetParticipationAsync(id, editorId, cancellationToken);
+        return ToActionResult(result);
     }
 
     /// <summary>
@@ -490,21 +274,9 @@ public class ItinerariesController : ControllerBase
         CancellationToken cancellationToken)
     {
         var result = await _itineraryService.GetParticipationHistoryAsync(
-            id,
-            editorId ?? string.Empty,
-            cancellationToken);
+            id, editorId ?? string.Empty, cancellationToken);
 
-        if (result.IsFailure)
-        {
-            var error = result.Errors.FirstOrDefault();
-
-            if (error == "Itinerary not found.")
-                return NotFound(new { error });
-
-            return StatusCode(StatusCodes.Status403Forbidden, new { error });
-        }
-
-        return Ok(result.Value);
+        return ToActionResult(result);
     }
 
     /// <summary>
@@ -518,270 +290,8 @@ public class ItinerariesController : ControllerBase
         CancellationToken cancellationToken)
     {
         var result = await _itineraryService.GetOpenItinerariesForOperatorsAsync(
-            operatorId ?? string.Empty,
-            cancellationToken);
+            operatorId ?? string.Empty, cancellationToken);
 
-        if (result.IsFailure)
-        {
-            return StatusCode(
-                StatusCodes.Status403Forbidden,
-                new { error = result.Errors.FirstOrDefault() });
-        }
-
-        return Ok(result.Value);
-    }
-
-    /// <summary>
-    /// Submits a new experience proposal associated with an existing segment of an itinerary open to participation (US06 AC02, AC03).
-    /// </summary>
-    [HttpPost("{id:guid}/segments/{segmentId:guid}/proposals")]
-    [ProducesResponseType(typeof(ExperienceProposalResponse), StatusCodes.Status201Created)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> SubmitProposal(
-        [FromRoute] Guid id,
-        [FromRoute] Guid segmentId,
-        [FromBody] SubmitExperienceProposalRequest? request,
-        [FromHeader(Name = "X-Operator-Id")] string? operatorId,
-        CancellationToken cancellationToken)
-    {
-        var result = await _itineraryService.SubmitProposalAsync(
-            id,
-            segmentId,
-            request!,
-            operatorId ?? string.Empty,
-            cancellationToken);
-
-        if (result.IsFailure)
-        {
-            var error = result.Errors.FirstOrDefault();
-
-            if (error == "Itinerary not found.")
-                return NotFound(new { error });
-
-            if (error == "Authentication as an economic operator is required to submit proposals.")
-                return StatusCode(StatusCodes.Status403Forbidden, new { error });
-
-            return BadRequest(new { errors = result.Errors });
-        }
-
-        return CreatedAtAction(
-            nameof(GetParticipation),
-            new { id },
-            result.Value);
-    }
-
-    /// <summary>
-    /// US07: Updates the price of an experience owned by the operator.
-    /// AC10: Changing an approved price returns the proposal to pending approval.
-    /// </summary>
-    [HttpPut("{id:guid}/proposals/{proposalId:guid}/price")]
-    [ProducesResponseType(typeof(ExperienceProposalResponse), StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    [ProducesResponseType(StatusCodes.Status409Conflict)]
-    public async Task<IActionResult> UpdateProposalPrice(
-        [FromRoute] Guid id,
-        [FromRoute] Guid proposalId,
-        [FromBody] UpdateProposalPriceRequest request,
-        [FromHeader(Name = "X-Operator-Id")] string? operatorId,
-        CancellationToken cancellationToken)
-    {
-        var result = await _itineraryService.UpdateProposalPriceAsync(
-            id, proposalId, request, operatorId ?? string.Empty, cancellationToken);
-
-        if (result.IsSuccess)
-            return Ok(result.Value);
-
-        var error = result.Errors.FirstOrDefault();
-        if (error == "Proposal not found.")
-            return NotFound(new { error });
-        if (error == "Only the proposal owner can change its price.")
-            return StatusCode(StatusCodes.Status403Forbidden, new { error });
-
-        return BadRequest(new { errors = result.Errors });
-    }
-
-    /// <summary>
-    /// US11 AC01-AC04, AC07: Set the hours before the experience starts or send null to clear the deadline.
-    /// </summary>
-    [HttpPut("{id:guid}/proposals/{proposalId:guid}/cancellation-deadline")]
-    [RequireOperatorHeader]
-    [ProducesResponseType(typeof(ExperienceProposalResponse), StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    [ProducesResponseType(StatusCodes.Status409Conflict)]
-    public async Task<IActionResult> UpdateCancellationDeadline(
-        [FromRoute] Guid id,
-        [FromRoute] Guid proposalId,
-        [FromBody] UpdateCancellationDeadlineRequest request,
-        [FromHeader(Name = "X-Operator-Id")] string? operatorId,
-        CancellationToken cancellationToken)
-    {
-        var result = await _itineraryService.UpdateCancellationDeadlineAsync(
-            id, proposalId, request, operatorId ?? string.Empty, cancellationToken);
-
-        if (result.IsSuccess)
-            return Ok(result.Value);
-
-        var error = result.Errors.FirstOrDefault();
-        if (error is "Itinerary not found." or "Proposal not found.")
-            return NotFound(new { error });
-        if (error is "Authenticated operator is required." or "Only the proposal owner can change its cancellation deadline.")
-            return StatusCode(StatusCodes.Status403Forbidden, new { error });
-
-        return BadRequest(new { errors = result.Errors });
-    }
-
-    /// <summary>
-    /// Approves a PendingApproval experience proposal as the responsible editor (US19 prerequisite for US09).
-    /// </summary>
-    [HttpPost("{id:guid}/proposals/{proposalId:guid}/approve")]
-    [ProducesResponseType(typeof(ExperienceProposalResponse), StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    [ProducesResponseType(StatusCodes.Status409Conflict)]
-    public async Task<IActionResult> ApproveProposal(
-        [FromRoute] Guid id,
-        [FromRoute] Guid proposalId,
-        [FromHeader(Name = "X-Editor-Id")] string? editorId,
-        CancellationToken cancellationToken)
-    {
-        var result = await _itineraryService.ApproveProposalAsync(
-            id, proposalId, editorId ?? string.Empty, cancellationToken);
-
-        if (result.IsSuccess)
-            return Ok(result.Value);
-
-        var error = result.Errors.FirstOrDefault();
-        if (error is "Itinerary not found." or "Proposal not found.")
-            return NotFound(new { error });
-        if (error == "You are not authorized to moderate proposals for this itinerary.")
-            return StatusCode(StatusCodes.Status403Forbidden, new { error });
-
-        return BadRequest(new { errors = result.Errors });
-    }
-
-    /// <summary>
-    /// Withdraws an operator's own experience proposal and flags affected approved packages as requiring update (US10 AC07).
-    /// </summary>
-    [HttpPost("{id:guid}/proposals/{proposalId:guid}/withdraw")]
-    [ProducesResponseType(typeof(ExperienceProposalResponse), StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> WithdrawProposal(
-        [FromRoute] Guid id,
-        [FromRoute] Guid proposalId,
-        [FromHeader(Name = "X-Operator-Id")] string? operatorId,
-        CancellationToken cancellationToken)
-    {
-        var result = await _itineraryService.WithdrawProposalAsync(
-            id, proposalId, operatorId ?? string.Empty, cancellationToken);
-
-        if (result.IsSuccess)
-            return Ok(result.Value);
-
-        var error = result.Errors.FirstOrDefault();
-        if (error is "Itinerary not found." or "Proposal not found.")
-            return NotFound(new { error });
-        if (error == "Only the proposal owner can withdraw it.")
-            return StatusCode(StatusCodes.Status403Forbidden, new { error });
-
-        return BadRequest(new { errors = result.Errors });
-    }
-
-    /// <summary>
-    /// Evaluates the current selection, package changes, cost and planned visits (US10, US12).
-    /// </summary>
-    [HttpPost("public-catalog/{id:guid}/personalization/summary")]
-    [ProducesResponseType(typeof(TouristPersonalizationSummaryResponse), StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> EvaluatePersonalizationSummary(
-        [FromRoute] Guid id,
-        [FromBody] EvaluatePersonalizationSummaryRequest? request,
-        CancellationToken cancellationToken)
-    {
-        var result = await _itineraryService.EvaluatePersonalizationSummaryAsync(
-            id, request, cancellationToken);
-
-        if (result.IsSuccess)
-            return Ok(result.Value);
-
-        var error = result.Errors.FirstOrDefault();
-        if (error == "Itinerary not found.")
-            return NotFound(new { error });
-
-        return BadRequest(new { errors = result.Errors });
-    }
-
-    /// <summary>
-    /// US08 AC02: Return the editable fields of the owner's proposal before copying it.
-    /// </summary>
-    [HttpGet("{sourceItineraryId:guid}/proposals/{proposalId:guid}/copy")]
-    [ProducesResponseType(typeof(SubmitExperienceProposalRequest), StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> GetProposalForCopy(
-        [FromRoute] Guid sourceItineraryId,
-        [FromRoute] Guid proposalId,
-        [FromHeader(Name = "X-Operator-Id")] string? operatorId,
-        CancellationToken cancellationToken)
-    {
-        var result = await _itineraryService.GetProposalForCopyAsync(
-            sourceItineraryId, proposalId, operatorId ?? string.Empty, cancellationToken);
-
-        return result.IsSuccess ? Ok(result.Value) : CopyProposalError(result.Errors);
-    }
-
-    /// <summary>
-    /// US08 AC01-AC03: Copy an operator's own proposal with optional edits to another segment.
-    /// </summary>
-    /// <remarks>
-    /// Send {} to copy unchanged, or supply only the fields to edit.
-    /// Set durationMinutes to null or timeSlots to [] to remove them.
-    /// </remarks>
-    [HttpPost("{sourceItineraryId:guid}/proposals/{proposalId:guid}/copy/{targetItineraryId:guid}/segments/{targetSegmentId:guid}")]
-    [ProducesResponseType(typeof(ExperienceProposalResponse), StatusCodes.Status201Created)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> CopyProposal(
-        [FromRoute] Guid sourceItineraryId,
-        [FromRoute] Guid proposalId,
-        [FromRoute] Guid targetItineraryId,
-        [FromRoute] Guid targetSegmentId,
-        [FromBody] CopyExperienceProposalRequest? request,
-        [FromHeader(Name = "X-Operator-Id")] string? operatorId,
-        CancellationToken cancellationToken)
-    {
-        var result = await _itineraryService.CopyProposalAsync(
-            sourceItineraryId,
-            proposalId,
-            targetItineraryId,
-            targetSegmentId,
-            request,
-            operatorId ?? string.Empty,
-            cancellationToken);
-
-        return result.IsSuccess
-            ? StatusCode(StatusCodes.Status201Created, result.Value)
-            : CopyProposalError(result.Errors);
-    }
-
-    private IActionResult CopyProposalError(IReadOnlyList<string> errors)
-    {
-        var error = errors.FirstOrDefault();
-        if (error is "Source proposal not found." or "Target itinerary not found.")
-            return NotFound(new { error });
-        if (error is "Authenticated operator is required." or "Only the proposal owner can copy it.")
-            return StatusCode(StatusCodes.Status403Forbidden, new { error });
-
-        return BadRequest(new { errors });
+        return ToActionResult(result);
     }
 }

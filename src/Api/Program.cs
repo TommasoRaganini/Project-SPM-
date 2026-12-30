@@ -18,7 +18,11 @@ builder.Services.AddDbContext<ApplicationDbContext>(options =>
 
 // Register application services and repositories
 builder.Services.AddScoped<IItineraryRepository, ItineraryRepository>();
+builder.Services.AddScoped<IExperienceProposalRepository, ExperienceProposalRepository>();
+builder.Services.AddScoped<IExperiencePackageRepository, ExperiencePackageRepository>();
 builder.Services.AddScoped<IItineraryService, ItineraryService>();
+builder.Services.AddScoped<IExperienceProposalService, ExperienceProposalService>();
+builder.Services.AddScoped<IPublicCatalogService, PublicCatalogService>();
 builder.Services.AddScoped<IExperiencePackageService, ExperiencePackageService>();
 
 // Controllers and Swagger/OpenAPI
@@ -113,7 +117,7 @@ app.Use(async (context, next) =>
         });
     }
     catch (DbUpdateConcurrencyException ex) when (ex.Entries.Any(entry =>
-        entry.Entity is Domain.Entities.Itinerary && entry.Property("ParticipationStatus").IsModified))
+        entry.Entity is Domain.Entities.Itinerary && entry.Property(nameof(Domain.Entities.Itinerary.ParticipationStatus)).IsModified))
     {
         context.Response.StatusCode = StatusCodes.Status409Conflict;
         await context.Response.WriteAsJsonAsync(new

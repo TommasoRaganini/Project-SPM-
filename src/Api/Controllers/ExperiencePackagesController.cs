@@ -1,3 +1,4 @@
+using Api.Filters;
 using Application.DTOs.Requests;
 using Application.DTOs.Responses;
 using Application.Interfaces;
@@ -7,7 +8,7 @@ namespace Api.Controllers;
 
 [ApiController]
 [Route("api/itineraries/{itineraryId:guid}")]
-public class ExperiencePackagesController : ControllerBase
+public class ExperiencePackagesController : ApiControllerBase
 {
     private readonly IExperiencePackageService _packageService;
 
@@ -21,6 +22,7 @@ public class ExperiencePackagesController : ControllerBase
     /// on the specified segment (US09 AC01-AC03, AC07).
     /// </summary>
     [HttpPost("segments/{segmentId:guid}/packages")]
+    [RequireOperatorHeader("Authentication as an economic operator is required.")]
     [ProducesResponseType(typeof(ExperiencePackageResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -41,7 +43,7 @@ public class ExperiencePackagesController : ControllerBase
             cancellationToken);
 
         if (result.IsFailure)
-            return MapError(result.Errors);
+            return ToErrorResult(result);
 
         return CreatedAtAction(
             nameof(GetPackageById),
@@ -53,6 +55,7 @@ public class ExperiencePackagesController : ControllerBase
     /// Lists all experience packages owned by the authenticated operator on the specified itinerary.
     /// </summary>
     [HttpGet("packages")]
+    [RequireOperatorHeader("Authentication as an economic operator is required.")]
     [ProducesResponseType(typeof(IReadOnlyList<ExperiencePackageResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -66,13 +69,14 @@ public class ExperiencePackagesController : ControllerBase
             operatorId ?? string.Empty,
             cancellationToken);
 
-        return result.IsSuccess ? Ok(result.Value) : MapError(result.Errors);
+        return ToActionResult(result);
     }
 
     /// <summary>
     /// Retrieves a specific experience package owned by the authenticated operator, including version history.
     /// </summary>
     [HttpGet("packages/{packageId:guid}")]
+    [RequireOperatorHeader("Authentication as an economic operator is required.")]
     [ProducesResponseType(typeof(ExperiencePackageResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -88,7 +92,7 @@ public class ExperiencePackagesController : ControllerBase
             operatorId ?? string.Empty,
             cancellationToken);
 
-        return result.IsSuccess ? Ok(result.Value) : MapError(result.Errors);
+        return ToActionResult(result);
     }
 
     /// <summary>
@@ -96,6 +100,7 @@ public class ExperiencePackagesController : ControllerBase
     /// Approved packages require the versioned modification workflow (US10).
     /// </summary>
     [HttpPut("packages/{packageId:guid}")]
+    [RequireOperatorHeader("Authentication as an economic operator is required.")]
     [ProducesResponseType(typeof(ExperiencePackageResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -115,7 +120,7 @@ public class ExperiencePackagesController : ControllerBase
             operatorId ?? string.Empty,
             cancellationToken);
 
-        return result.IsSuccess ? Ok(result.Value) : MapError(result.Errors);
+        return ToActionResult(result);
     }
 
     /// <summary>
@@ -123,6 +128,7 @@ public class ExperiencePackagesController : ControllerBase
     /// Allowed even when participation is Closed.
     /// </summary>
     [HttpDelete("packages/{packageId:guid}")]
+    [RequireOperatorHeader("Authentication as an economic operator is required.")]
     [ProducesResponseType(typeof(ExperiencePackageResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -140,7 +146,7 @@ public class ExperiencePackagesController : ControllerBase
             operatorId ?? string.Empty,
             cancellationToken);
 
-        return result.IsSuccess ? Ok(result.Value) : MapError(result.Errors);
+        return ToActionResult(result);
     }
 
     /// <summary>
@@ -148,6 +154,7 @@ public class ExperiencePackagesController : ControllerBase
     /// Supports partial updates: omitted fields inherit from the active Approved version.
     /// </summary>
     [HttpPost("packages/{packageId:guid}/modifications")]
+    [RequireOperatorHeader("Authentication as an economic operator is required.")]
     [ProducesResponseType(typeof(ExperiencePackageResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -168,7 +175,7 @@ public class ExperiencePackagesController : ControllerBase
             cancellationToken);
 
         if (result.IsFailure)
-            return MapError(result.Errors);
+            return ToErrorResult(result);
 
         return CreatedAtAction(
             nameof(GetPackageById),
@@ -193,7 +200,7 @@ public class ExperiencePackagesController : ControllerBase
             editorId ?? string.Empty,
             cancellationToken);
 
-        return result.IsSuccess ? Ok(result.Value) : MapError(result.Errors);
+        return ToActionResult(result);
     }
 
     /// <summary>
@@ -219,7 +226,7 @@ public class ExperiencePackagesController : ControllerBase
             editorId ?? string.Empty,
             cancellationToken);
 
-        return result.IsSuccess ? Ok(result.Value) : MapError(result.Errors);
+        return ToActionResult(result);
     }
 
     /// <summary>
@@ -247,34 +254,8 @@ public class ExperiencePackagesController : ControllerBase
             editorId ?? string.Empty,
             cancellationToken);
 
-        return result.IsSuccess ? Ok(result.Value) : MapError(result.Errors);
+        return ToActionResult(result);
     }
 
-    private IActionResult MapError(IReadOnlyList<string> errors)
-    {
-        var error = errors.FirstOrDefault();
-
-        if (error is "Itinerary not found." or "Package not found." or "Package version not found.")
-            return NotFound(new { error });
-
-        if (error is "Authentication as an economic operator is required."
-            or "Only the owning operator can access this package."
-            or "Only the owning operator can modify this package."
-            or "Only the owning operator can delete this package."
-            or "An operator can only include their own experiences in a package."
-            or "You are not authorized to moderate packages for this itinerary.")
-        {
-            return StatusCode(StatusCodes.Status403Forbidden, new { error });
-        }
-
-        if (error is "One or more included experiences changed status or price. Reload and try again."
-            or "Package changed during this request. Reload the package and try again."
-            or "A modification is already pending approval for this package. Only one modification can be pending at a time.")
-        {
-            return StatusCode(StatusCodes.Status409Conflict, new { error });
-        }
-
-        return BadRequest(new { errors });
-    }
 }
 

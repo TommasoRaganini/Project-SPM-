@@ -149,7 +149,9 @@ public class ProposalCopyIntegrationTests
         current.CloseParticipation("editor").IsSuccess.Should().BeTrue();
         await editorDb.SaveChangesAsync();
 
-        var service = new ItineraryService(repository);
+        var proposalRepository = new ExperienceProposalRepository(operatorDb);
+        var packageRepository = new ExperiencePackageRepository(operatorDb);
+        var service = new ExperienceProposalService(repository, proposalRepository, packageRepository);
         var result = await service.CopyProposalAsync(original.ItineraryId, original.Id,
             target.Id, target.Segments.Single().Id, new(), "owner");
 
@@ -166,12 +168,13 @@ public class ProposalCopyIntegrationTests
             ExperienceTimeSlot.Create("Monday", new TimeOnly(9, 0), new TimeOnly(11, 0)).Value!,
             ExperienceTimeSlot.Create("Friday", new TimeOnly(15, 0), new TimeOnly(16, 0)).Value!
         };
-        var original = source.SubmitProposal(source.Segments.Single().Id, "owner",
+        var original = ExperienceProposal.Create(source.Id, source.Segments.Single().Id, "owner",
             "Museum tour", "Guided visit", 43, 11, ExperiencePricingType.Paid, 20m, 60, timeSlots: slots).Value!;
         original.TransitionTo(new ApprovedProposalState());
 
         await using var db = new ApplicationDbContext(_options);
         db.Itineraries.AddRange(source, target);
+        db.ExperienceProposals.Add(original);
         await db.SaveChangesAsync();
         var path = $"/api/itineraries/{source.Id}/proposals/{original.Id}/copy/{target.Id}/segments/{target.Segments.Single().Id}";
         return (original, target, path);

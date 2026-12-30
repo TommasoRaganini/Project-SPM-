@@ -18,9 +18,11 @@ public class US10_ExperiencePackageModificationServiceTests
     public async Task ModificationModerationAndSummary_ShouldOrchestrateEndToEnd()
     {
         var repo = new InMemoryItineraryRepository();
-        var pkgService = new ExperiencePackageService(repo);
-        var itineraryService = new ItineraryService(repo);
-        var (itinerary, segId, p1, p2, p3) = await SeedItineraryAsync(repo);
+        var proposalRepo = new InMemoryExperienceProposalRepository(repo);
+        var packageRepo = new InMemoryExperiencePackageRepository(repo, proposalRepo);
+        var pkgService = new ExperiencePackageService(repo, proposalRepo, packageRepo);
+        var catalogService = new PublicCatalogService(repo, proposalRepo, packageRepo);
+        var (itinerary, segId, p1, p2, p3) = await SeedItineraryAsync(repo, proposalRepo);
 
         var created = (await pkgService.CreatePackageAsync(
             itinerary.Id, segId,
@@ -58,7 +60,7 @@ public class US10_ExperiencePackageModificationServiceTests
         approvedV2.Value.HasPendingModification.Should().BeFalse();
 
         // Tourist summary migrates v1 -> v2, auto-removes p3, uses 52 EUR price
-        var summary = await itineraryService.EvaluatePersonalizationSummaryAsync(
+        var summary = await catalogService.EvaluatePersonalizationSummaryAsync(
             itinerary.Id,
             new EvaluatePersonalizationSummaryRequest(
                 new[] { p3.Id },
@@ -76,11 +78,13 @@ public class US10_ExperiencePackageModificationServiceTests
     public async Task SummaryOnDraftItinerary_ShouldReturnNotFound()
     {
         var repo = new InMemoryItineraryRepository();
-        var itineraryService = new ItineraryService(repo);
+        var proposalRepo = new InMemoryExperienceProposalRepository(repo);
+        var packageRepo = new InMemoryExperiencePackageRepository(repo, proposalRepo);
+        var catalogService = new PublicCatalogService(repo, proposalRepo, packageRepo);
         var draft = Itinerary.CreateDraft("Draft", "Food", "Desc", "Area", EditorId).Value!;
         await repo.AddAsync(draft);
 
-        var result = await itineraryService.EvaluatePersonalizationSummaryAsync(
+        var result = await catalogService.EvaluatePersonalizationSummaryAsync(
             draft.Id, new EvaluatePersonalizationSummaryRequest());
 
         result.IsFailure.Should().BeTrue();
@@ -91,9 +95,11 @@ public class US10_ExperiencePackageModificationServiceTests
     public async Task WithdrawProposalService_ShouldFlagPackageAndEnforceOwnership()
     {
         var repo = new InMemoryItineraryRepository();
-        var pkgService = new ExperiencePackageService(repo);
-        var itineraryService = new ItineraryService(repo);
-        var (itinerary, segId, p1, p2, _) = await SeedItineraryAsync(repo);
+        var proposalRepo = new InMemoryExperienceProposalRepository(repo);
+        var packageRepo = new InMemoryExperiencePackageRepository(repo, proposalRepo);
+        var pkgService = new ExperiencePackageService(repo, proposalRepo, packageRepo);
+        var proposalService = new ExperienceProposalService(repo, proposalRepo, packageRepo);
+        var (itinerary, segId, p1, p2, _) = await SeedItineraryAsync(repo, proposalRepo);
 
         var created = (await pkgService.CreatePackageAsync(
             itinerary.Id, segId,
@@ -101,9 +107,9 @@ public class US10_ExperiencePackageModificationServiceTests
             OperatorId)).Value!;
         await pkgService.ApprovePackageVersionAsync(itinerary.Id, created.Id, created.Versions.Single().Id, EditorId);
 
-        (await itineraryService.WithdrawProposalAsync(itinerary.Id, p1.Id, OtherOperatorId)).IsFailure.Should().BeTrue();
+        (await proposalService.WithdrawProposalAsync(itinerary.Id, p1.Id, OtherOperatorId)).IsFailure.Should().BeTrue();
 
-        var withdrawn = await itineraryService.WithdrawProposalAsync(itinerary.Id, p1.Id, OperatorId);
+        var withdrawn = await proposalService.WithdrawProposalAsync(itinerary.Id, p1.Id, OperatorId);
         withdrawn.IsSuccess.Should().BeTrue();
         withdrawn.Value!.Status.Should().Be("Withdrawn");
 
@@ -113,7 +119,8 @@ public class US10_ExperiencePackageModificationServiceTests
     }
 
     private static async Task<(Itinerary, Guid SegmentId, ExperienceProposal, ExperienceProposal, ExperienceProposal)> SeedItineraryAsync(
-        InMemoryItineraryRepository repo)
+        InMemoryItineraryRepository repo,
+        InMemoryExperienceProposalRepository proposalRepo)
     {
         var itinerary = Itinerary.CreateDraft("Trail", "Food", "Desc", "Tuscany", EditorId).Value!;
         itinerary.AddStop("A", "Start", 43.0, 11.0);
@@ -122,14 +129,17 @@ public class US10_ExperiencePackageModificationServiceTests
         itinerary.OpenParticipation(EditorId);
         var segId = itinerary.GetOrderedSegments().Single().Id;
 
-        var p1 = itinerary.SubmitProposal(segId, OperatorId, "Wine", "D1", 43.0, 11.0, ExperiencePricingType.Paid, 20m).Value!;
-        var p2 = itinerary.SubmitProposal(segId, OperatorId, "Oil", "D2", 43.0, 11.0, ExperiencePricingType.Paid, 30m).Value!;
-        var p3 = itinerary.SubmitProposal(segId, OperatorId, "Dinner", "D3", 43.0, 11.0, ExperiencePricingType.Paid, 40m).Value!;
+        var p1 = ExperienceProposal.Create(itinerary.Id, segId, OperatorId, "Wine", "D1", 43.0, 11.0, ExperiencePricingType.Paid, 20m).Value!;
+        var p2 = ExperienceProposal.Create(itinerary.Id, segId, OperatorId, "Oil", "D2", 43.0, 11.0, ExperiencePricingType.Paid, 30m).Value!;
+        var p3 = ExperienceProposal.Create(itinerary.Id, segId, OperatorId, "Dinner", "D3", 43.0, 11.0, ExperiencePricingType.Paid, 40m).Value!;
         p1.TransitionTo(new ApprovedProposalState());
         p2.TransitionTo(new ApprovedProposalState());
         p3.TransitionTo(new ApprovedProposalState());
 
         await repo.AddAsync(itinerary);
+        await proposalRepo.AddAsync(p1);
+        await proposalRepo.AddAsync(p2);
+        await proposalRepo.AddAsync(p3);
         return (itinerary, segId, p1, p2, p3);
     }
 }

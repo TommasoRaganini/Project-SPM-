@@ -53,16 +53,8 @@ public record TouristPersonalizationSummaryResponse(
         IReadOnlyList<CancellationWarningResponse> warnings)
     {
         var fixedStops = itinerary.GetOrderedStops()
-            .Select(stop => new ItineraryStopResponse
-            {
-                Id = stop.Id,
-                ItineraryId = stop.ItineraryId,
-                Name = stop.Name,
-                Description = stop.Description,
-                Latitude = stop.Latitude,
-                Longitude = stop.Longitude,
-                Position = stop.Position
-            }).ToList();
+            .Select(ItineraryStopResponse.FromEntity)
+            .ToList();
 
         var selectedExperiences = evaluation.SelectedExperienceIds
             .Select(id => experiences[id])

@@ -1,4 +1,6 @@
-﻿namespace Application.DTOs.Responses;
+﻿using Domain.Entities;
+
+namespace Application.DTOs.Responses;
 
 public class ItineraryStopResponse
 {
@@ -15,4 +17,15 @@ public class ItineraryStopResponse
     public double Longitude { get; set; }
 
     public int Position { get; set; }
+
+    public static ItineraryStopResponse FromEntity(ItineraryStop stop) => new()
+    {
+        Id = stop.Id,
+        ItineraryId = stop.ItineraryId,
+        Name = stop.Name,
+        Description = stop.Description,
+        Latitude = stop.Latitude,
+        Longitude = stop.Longitude,
+        Position = stop.Position
+    };
 }

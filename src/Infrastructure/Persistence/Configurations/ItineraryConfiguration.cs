@@ -83,27 +83,5 @@ public class ItineraryConfiguration : IEntityTypeConfiguration<Itinerary>
         builder.Navigation(x => x.ParticipationHistory)
             .HasField("_participationHistory")
             .UsePropertyAccessMode(PropertyAccessMode.Field);
-
-        // One-to-Many: operator experience proposals
-        builder.HasMany(x => x.Proposals)
-            .WithOne()
-            .HasForeignKey(p => p.ItineraryId)
-            .IsRequired()
-            .OnDelete(DeleteBehavior.Cascade);
-
-        builder.Navigation(x => x.Proposals)
-            .HasField("_proposals")
-            .UsePropertyAccessMode(PropertyAccessMode.Field);
-
-        // One-to-Many: operator experience packages (US09, US10)
-        builder.HasMany(x => x.Packages)
-            .WithOne()
-            .HasForeignKey(p => p.ItineraryId)
-            .IsRequired()
-            .OnDelete(DeleteBehavior.Cascade);
-
-        builder.Navigation(x => x.Packages)
-            .HasField("_packages")
-            .UsePropertyAccessMode(PropertyAccessMode.Field);
     }
 }

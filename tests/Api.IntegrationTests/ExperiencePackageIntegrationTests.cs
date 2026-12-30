@@ -196,13 +196,16 @@ public class ExperiencePackageIntegrationTests
         version.Approve("editor-us09").IsSuccess.Should().BeTrue();
 
         await using var operatorDb = new ApplicationDbContext(_options);
-        var repository = new ItineraryRepository(operatorDb);
-        var loaded = (await repository.GetByIdAsync(itinerary.Id))!;
+        var packageRepo = new ExperiencePackageRepository(operatorDb);
+        var loaded = (await packageRepo.GetByIdAsync(itinerary.Id, package.Id))!;
         var ids = new[] { p1.Id, p3.Id };
-        loaded.UpdatePendingPackage(package.Id, "operator-us09", "Pair", 40m, ids).IsSuccess.Should().BeTrue();
+        var proposals = await new ExperienceProposalRepository(operatorDb).GetByItineraryAsync(itinerary.Id);
+        var resolved = ExperiencePackage.ResolveProposalsForPackage(ids, proposals, itinerary.Id, segment.Id, "operator-us09");
+        resolved.IsSuccess.Should().BeTrue();
+        loaded.UpdatePendingVersion("Pair", 40m, resolved.Value!).IsSuccess.Should().BeTrue();
 
         Task<PackageSaveOutcome> SaveEditAsync() =>
-            repository.TrySavePackageAsync(itinerary.Id, segment.Id, "operator-us09", ids, 40m);
+            packageRepo.TrySaveAsync(itinerary.Id, segment.Id, "operator-us09", ids, 40m);
 
         if (approveFirst)
         {
@@ -228,7 +231,10 @@ public class ExperiencePackageIntegrationTests
 
         await using var operatorDb = new ApplicationDbContext(_options);
         var repo = new ItineraryRepository(operatorDb);
+        var proposalRepo = new ExperienceProposalRepository(operatorDb);
+        var packageRepo = new ExperiencePackageRepository(operatorDb);
         await repo.GetByIdAsync(itinerary.Id);
+        await proposalRepo.GetByItineraryAsync(itinerary.Id);
 
         // Concurrent price change on an included proposal returns it to PendingApproval
         await using (var otherDb = new ApplicationDbContext(_options))
@@ -238,7 +244,7 @@ public class ExperiencePackageIntegrationTests
             await otherDb.SaveChangesAsync();
         }
 
-        var service = new ExperiencePackageService(repo);
+        var service = new ExperiencePackageService(repo, proposalRepo, packageRepo);
         var result = await service.CreatePackageAsync(
             itinerary.Id, seg1.Id,
             new CreateExperiencePackageRequest("Stale Combo", 40m, new[] { p1.Id, p2.Id }),
@@ -278,15 +284,16 @@ public class ExperiencePackageIntegrationTests
         itinerary.OpenParticipation("editor-us09");
         var seg = itinerary.GetOrderedSegments().Single();
 
-        var p1 = itinerary.SubmitProposal(seg.Id, "operator-us09", "Wine", "Desc 1", 43.0, 11.0, ExperiencePricingType.Paid, 20m).Value!;
-        var p2 = itinerary.SubmitProposal(seg.Id, "operator-us09", "Oil", "Desc 2", 43.0, 11.0, ExperiencePricingType.Paid, 30m).Value!;
-        var p3 = itinerary.SubmitProposal(seg.Id, "operator-us09", "Dinner", "Desc 3", 43.0, 11.0, ExperiencePricingType.Paid, 40m).Value!;
+        var p1 = ExperienceProposal.Create(itinerary.Id, seg.Id, "operator-us09", "Wine", "Desc 1", 43.0, 11.0, ExperiencePricingType.Paid, 20m).Value!;
+        var p2 = ExperienceProposal.Create(itinerary.Id, seg.Id, "operator-us09", "Oil", "Desc 2", 43.0, 11.0, ExperiencePricingType.Paid, 30m).Value!;
+        var p3 = ExperienceProposal.Create(itinerary.Id, seg.Id, "operator-us09", "Dinner", "Desc 3", 43.0, 11.0, ExperiencePricingType.Paid, 40m).Value!;
         p1.TransitionTo(new ApprovedProposalState());
         p2.TransitionTo(new ApprovedProposalState());
         p3.TransitionTo(new ApprovedProposalState());
 
         await using var db = new ApplicationDbContext(_options);
         db.Itineraries.Add(itinerary);
+        db.ExperienceProposals.AddRange(p1, p2, p3);
         await db.SaveChangesAsync();
 
         return (itinerary, seg, p1, p2, p3);

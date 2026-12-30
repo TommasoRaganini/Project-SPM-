@@ -93,17 +93,21 @@ public class CancellationDeadlineApiContractTests
     public async Task UpdateCancellationDeadlineController_ShouldMapStatusCodesCorrectly()
     {
         var repository = new StubItineraryRepository();
+        var proposalRepository = new StubProposalRepository();
+        var packageRepository = new StubPackageRepository();
         var itinerary = Itinerary.CreateDraft("Trail", "Nature", "Route", "Italy", "editor").Value!;
         itinerary.AddStop("First", "Start", 41, 12);
         itinerary.AddStop("Second", "End", 42, 13);
         itinerary.Publish();
         itinerary.OpenParticipation("editor");
-        var proposal = itinerary.SubmitProposal(itinerary.Segments.First().Id, "owner",
+        var proposal = ExperienceProposal.Create(itinerary.Id, itinerary.Segments.First().Id, "owner",
             "Tour", "Museum visit", 43, 11, ExperiencePricingType.Paid, 20m, cancellationDeadlineHours: 12).Value!;
         proposal.Approve();
         repository.Items.Add(itinerary);
+        proposalRepository.Items.Add(proposal);
 
-        var controller = new ItinerariesController(new ItineraryService(repository));
+        var controller = new ExperienceProposalsController(
+            new ExperienceProposalService(repository, proposalRepository, packageRepository));
 
         var missingItinerary = await controller.UpdateCancellationDeadline(
             Guid.NewGuid(), proposal.Id, new UpdateCancellationDeadlineRequest(6), "owner", CancellationToken.None);
@@ -172,36 +176,52 @@ public class CancellationDeadlineApiContractTests
         public Task<Itinerary?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
             Task.FromResult(Items.FirstOrDefault(i => i.Id == id));
 
+        public Task<Itinerary?> GetByIdWithSegmentsAsync(Guid id, CancellationToken cancellationToken = default) =>
+            GetByIdAsync(id, cancellationToken);
+
         public Task<IReadOnlyList<Itinerary>> GetPublicCatalogAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<Itinerary>>(Items.Where(i => i.State.IsVisibleInPublicCatalog).ToList());
 
         public Task<IReadOnlyList<Itinerary>> GetOpenForParticipationAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<Itinerary>>(Items.Where(i => i.ParticipationStatus == ParticipationStatus.Open).ToList());
 
-        public Task<bool> TrySaveProposalAsync(Guid itineraryId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(true);
-
-        public Task<PackageSaveOutcome> TrySavePackageAsync(
-            Guid itineraryId, Guid segmentId, string operatorId,
-            IReadOnlyCollection<Guid> includedProposalIds, decimal packagePrice,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(PackageSaveOutcome.Saved);
-
-        public Task<PackageSaveOutcome> TrySavePackageModificationAsync(
-            Guid itineraryId, Guid packageId, int newVersionNumber, Guid segmentId, string operatorId,
-            IReadOnlyCollection<Guid> includedProposalIds, decimal packagePrice,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(PackageSaveOutcome.Saved);
-
-        public Task<PackageSaveOutcome> TryApprovePackageVersionAsync(
-            Guid itineraryId, Guid packageId, Guid segmentId, string operatorId,
-            IReadOnlyCollection<Guid> includedProposalIds, decimal packagePrice,
-            Action? archivePrevious, Action approveNew,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(PackageSaveOutcome.Saved);
-
         public Task SaveChangesAsync(CancellationToken cancellationToken = default) =>
             Task.CompletedTask;
+    }
+
+    private sealed class StubProposalRepository : IExperienceProposalRepository
+    {
+        public List<ExperienceProposal> Items { get; } = new();
+        public Task AddAsync(ExperienceProposal proposal, CancellationToken cancellationToken = default) { Items.Add(proposal); return Task.CompletedTask; }
+        public Task<ExperienceProposal?> GetByIdAsync(Guid itineraryId, Guid proposalId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Items.FirstOrDefault(p => p.ItineraryId == itineraryId && p.Id == proposalId));
+        public Task<IReadOnlyList<ExperienceProposal>> GetByItineraryAsync(Guid itineraryId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<ExperienceProposal>>(Items.Where(p => p.ItineraryId == itineraryId).ToList());
+        public Task<IReadOnlyList<ExperienceProposal>> GetByIdsAsync(Guid itineraryId, IReadOnlyCollection<Guid> proposalIds, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<ExperienceProposal>>(Items.Where(p => p.ItineraryId == itineraryId && proposalIds.Contains(p.Id)).ToList());
+        public Task<bool> TrySaveWithOpenParticipationAsync(Guid itineraryId, CancellationToken cancellationToken = default) => Task.FromResult(true);
+        public Task SaveChangesAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+
+    private sealed class StubPackageRepository : IExperiencePackageRepository
+    {
+        public List<ExperiencePackage> Items { get; } = new();
+        public Task AddAsync(ExperiencePackage package, CancellationToken cancellationToken = default) { Items.Add(package); return Task.CompletedTask; }
+        public Task<ExperiencePackage?> GetByIdAsync(Guid itineraryId, Guid packageId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Items.FirstOrDefault(p => p.ItineraryId == itineraryId && p.Id == packageId));
+        public Task<IReadOnlyList<ExperiencePackage>> GetByItineraryAsync(Guid itineraryId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<ExperiencePackage>>(Items.Where(p => p.ItineraryId == itineraryId).ToList());
+        public Task<IReadOnlyList<ExperiencePackage>> GetByOperatorAsync(Guid itineraryId, string operatorId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<ExperiencePackage>>(Items.Where(p => p.ItineraryId == itineraryId && p.OperatorId == operatorId).ToList());
+        public Task<IReadOnlyList<ExperiencePackage>> GetActiveContainingProposalAsync(Guid itineraryId, Guid proposalId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<ExperiencePackage>>(Items.Where(p => p.ItineraryId == itineraryId && !p.IsWithdrawn && p.ContainsExperience(proposalId)).ToList());
+        public Task<PackageSaveOutcome> TrySaveAsync(Guid itineraryId, Guid segmentId, string operatorId, IReadOnlyCollection<Guid> includedProposalIds, decimal packagePrice, CancellationToken cancellationToken = default) =>
+            Task.FromResult(PackageSaveOutcome.Saved);
+        public Task<PackageSaveOutcome> TrySaveModificationAsync(Guid itineraryId, Guid packageId, int newVersionNumber, Guid segmentId, string operatorId, IReadOnlyCollection<Guid> includedProposalIds, decimal packagePrice, CancellationToken cancellationToken = default) =>
+            Task.FromResult(PackageSaveOutcome.Saved);
+        public Task<PackageSaveOutcome> TryApproveVersionAsync(Guid itineraryId, Guid packageId, Guid segmentId, string operatorId, IReadOnlyCollection<Guid> includedProposalIds, decimal packagePrice, ExperiencePackage package, ExperiencePackageVersion pendingVersion, ExperiencePackageVersion? previousApproved, string editorId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(PackageSaveOutcome.Saved);
+        public Task SaveChangesAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 }
 

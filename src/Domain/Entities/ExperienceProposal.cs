@@ -81,11 +81,9 @@ public class ExperienceProposal
         else if (description.Trim().Length > MaxDescriptionLength)
             errors.Add($"Proposal description cannot exceed {MaxDescriptionLength} characters.");
 
-        if (double.IsNaN(latitude) || double.IsInfinity(latitude) || latitude < -90 || latitude > 90)
-            errors.Add("Latitude must be between -90 and 90.");
-
-        if (double.IsNaN(longitude) || double.IsInfinity(longitude) || longitude < -180 || longitude > 180)
-            errors.Add("Longitude must be between -180 and 180.");
+        var coordinates = GeoCoordinates.Create(latitude, longitude);
+        if (coordinates.IsFailure)
+            errors.AddRange(coordinates.Errors);
 
         var pricing = ValidatePrice(pricingType, price);
         if (pricing.IsFailure)
@@ -142,6 +140,10 @@ public class ExperienceProposal
 
         return Result<ExperienceProposal>.Success(proposal);
     }
+
+    public bool IsOwnedBy(string? operatorId) =>
+        !string.IsNullOrWhiteSpace(operatorId) &&
+        string.Equals(OperatorId, operatorId.Trim(), StringComparison.Ordinal);
 
     /// <summary>
     /// US08 AC01, AC04: Check the source state and segment before validating the destination.
@@ -210,10 +212,10 @@ public class ExperienceProposal
         if (pricingType != ExperiencePricingType.Paid)
             return Result<decimal>.Failure("PricingType must be either 'Free' or 'Paid'.");
 
-        if (!price.HasValue || price.Value <= 0m)
+        if (!PriceRules.IsPositive(price))
             return Result<decimal>.Failure("A positive numeric price in euros per person is required for a paid experience.");
 
-        if (price.Value > 99_999_999.99m || decimal.Round(price.Value, 2) != price.Value)
+        if (!PriceRules.IsWithinPrecision(price!.Value))
             return Result<decimal>.Failure("Price cannot exceed 99999999.99 euros or have more than two decimal places.");
 
         return Result<decimal>.Success(price.Value);
@@ -247,7 +249,7 @@ public class ExperienceProposal
         return Result<ExperienceProposal>.Success(this);
     }
 
-    public void TransitionTo(IProposalState newState)
+    internal void TransitionTo(IProposalState newState)
     {
         _state = newState ?? throw new ArgumentNullException(nameof(newState));
         Status = newState.Status;

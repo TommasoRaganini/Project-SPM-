@@ -181,19 +181,21 @@ public class PlannedVisitIntegrationTests
         itinerary.OpenParticipation("editor");
         var segment = itinerary.Segments.Single();
         var slot = ExperienceTimeSlot.Create(Start.DayOfWeek.ToString(), new TimeOnly(9, 0), new TimeOnly(10, 0)).Value!;
-        var tour = itinerary.SubmitProposal(segment.Id, "owner", "Tour", "Museum visit", 43, 11,
+        var tour = ExperienceProposal.Create(itinerary.Id, segment.Id, "owner", "Tour", "Museum visit", 43, 11,
             ExperiencePricingType.Paid, 20m, timeSlots: new[] { slot }, cancellationDeadlineHours: deadline).Value!;
-        var lunch = itinerary.SubmitProposal(segment.Id, "owner", "Lunch", "Local cuisine",
+        var lunch = ExperienceProposal.Create(itinerary.Id, segment.Id, "owner", "Lunch", "Local cuisine",
             43, 11, ExperiencePricingType.Paid, 25m).Value!;
         tour.Approve();
         lunch.Approve();
-        var package = itinerary.CreatePackage(segment.Id, "owner", "Combo", 35m, new[] { tour.Id, lunch.Id }).Value!;
+        var package = ExperiencePackage.Create(itinerary.Id, segment.Id, "owner", "Combo", 35m, new[] { tour, lunch }).Value!;
         package.CurrentVersion.Approve("editor");
 
         var options = new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseNpgsql(CustomWebApplicationFactory.TestConnectionString).Options;
         await using var db = new ApplicationDbContext(options);
         db.Itineraries.Add(itinerary);
+        db.ExperienceProposals.AddRange(tour, lunch);
+        db.ExperiencePackages.Add(package);
         await db.SaveChangesAsync();
         return ($"/api/itineraries/public-catalog/{itinerary.Id}/personalization/summary", tour.Id, lunch.Id, package.Id);
     }

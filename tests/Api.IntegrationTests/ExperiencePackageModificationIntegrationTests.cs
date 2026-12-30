@@ -230,11 +230,12 @@ public class ExperiencePackageModificationIntegrationTests
 
         // Both requests prepare version 2. The other request is reviewed before this one saves.
         await using var db = new ApplicationDbContext(_options);
-        var repository = new ItineraryRepository(db);
-        var loaded = (await repository.GetByIdAsync(itinerary.Id))!;
-        var stale = loaded.RequestPackageModification(package.Id, OperatorId, "Stale", 31m, null);
+        var packageRepo = new ExperiencePackageRepository(db);
+        var proposals = await new ExperienceProposalRepository(db).GetByItineraryAsync(itinerary.Id);
+        var loaded = (await packageRepo.GetByIdAsync(itinerary.Id, package.Id))!;
+        var stale = loaded.RequestModification("Stale", 31m, null, proposals);
         stale.IsSuccess.Should().BeTrue();
-        var pending = stale.Value!.PendingVersion!;
+        var pending = stale.Value!;
 
         var other = await SendAsync(HttpMethod.Post, $"{path}/modifications",
             new ModifyExperiencePackageRequest(Price: 35m), operatorId: OperatorId);
@@ -246,7 +247,7 @@ public class ExperiencePackageModificationIntegrationTests
                 new RejectPackageVersionRequest("Revise discount"), editorId: EditorId);
         review.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        var outcome = await repository.TrySavePackageModificationAsync(
+        var outcome = await packageRepo.TrySaveModificationAsync(
             itinerary.Id, package.Id, pending.VersionNumber, segment.Id, OperatorId, ids, pending.Price);
         outcome.Should().Be(PackageSaveOutcome.PackageStateChanged);
 
@@ -319,10 +320,10 @@ public class ExperiencePackageModificationIntegrationTests
         itinerary.OpenParticipation(EditorId);
         var seg = itinerary.GetOrderedSegments().Single();
 
-        var p1 = itinerary.SubmitProposal(seg.Id, OperatorId, "Wine", "D1", 43.0, 11.0, ExperiencePricingType.Paid, 20m).Value!;
-        var p2 = itinerary.SubmitProposal(seg.Id, OperatorId, "Oil", "D2", 43.0, 11.0, ExperiencePricingType.Paid, 30m).Value!;
-        var p3 = itinerary.SubmitProposal(seg.Id, OperatorId, "Dinner", "D3", 43.0, 11.0, ExperiencePricingType.Paid, 40m).Value!;
-        var p4 = itinerary.SubmitProposal(seg.Id, OperatorId, "Cheese", "D4", 43.0, 11.0, ExperiencePricingType.Paid, 15m).Value!;
+        var p1 = ExperienceProposal.Create(itinerary.Id, seg.Id, OperatorId, "Wine", "D1", 43.0, 11.0, ExperiencePricingType.Paid, 20m).Value!;
+        var p2 = ExperienceProposal.Create(itinerary.Id, seg.Id, OperatorId, "Oil", "D2", 43.0, 11.0, ExperiencePricingType.Paid, 30m).Value!;
+        var p3 = ExperienceProposal.Create(itinerary.Id, seg.Id, OperatorId, "Dinner", "D3", 43.0, 11.0, ExperiencePricingType.Paid, 40m).Value!;
+        var p4 = ExperienceProposal.Create(itinerary.Id, seg.Id, OperatorId, "Cheese", "D4", 43.0, 11.0, ExperiencePricingType.Paid, 15m).Value!;
         p1.TransitionTo(new ApprovedProposalState());
         p2.TransitionTo(new ApprovedProposalState());
         p3.TransitionTo(new ApprovedProposalState());
@@ -330,6 +331,7 @@ public class ExperiencePackageModificationIntegrationTests
 
         await using var db = new ApplicationDbContext(_options);
         db.Itineraries.Add(itinerary);
+        db.ExperienceProposals.AddRange(p1, p2, p3, p4);
         await db.SaveChangesAsync();
 
         return (itinerary, seg, p1, p2, p3, p4);

@@ -90,7 +90,8 @@ public class CancellationDeadlineIntegrationTests
     public async Task AC04_AC05_AC06_CatalogAndSummary_ShouldShowChangesWithoutAffectingSelectionOrCost()
     {
         var (itinerary, proposal) = await SeedAsync(withPackage: true);
-        var package = itinerary.Packages.Single();
+        await using var db = new ApplicationDbContext(_options);
+        var package = await db.ExperiencePackages.SingleAsync(p => p.ItineraryId == itinerary.Id);
         var detailPath = $"/api/itineraries/public-catalog/{itinerary.Id}";
         var summaryPath = $"{detailPath}/personalization/summary";
 
@@ -243,21 +244,25 @@ public class CancellationDeadlineIntegrationTests
         itinerary.Publish();
         itinerary.OpenParticipation("editor");
         var segment = itinerary.Segments.First();
-        var proposal = itinerary.SubmitProposal(segment.Id, "owner", "Tour", "Museum visit", 43, 11,
+        var proposal = ExperienceProposal.Create(itinerary.Id, segment.Id, "owner", "Tour", "Museum visit", 43, 11,
             ExperiencePricingType.Paid, 20m, cancellationDeadlineHours: 24).Value!;
         proposal.Approve();
-        if (withPackage)
-        {
-            var second = itinerary.SubmitProposal(segment.Id, "owner", "Lunch", "Local cuisine",
-                43, 11, ExperiencePricingType.Paid, 25m).Value!;
-            second.Approve();
-            var package = itinerary.CreatePackage(segment.Id, "owner", "Tour and lunch", 35m,
-                new[] { proposal.Id, second.Id }).Value!;
-            package.CurrentVersion.Approve("editor");
-        }
 
         await using var db = new ApplicationDbContext(_options);
         db.Itineraries.Add(itinerary);
+        db.ExperienceProposals.Add(proposal);
+        if (withPackage)
+        {
+            var second = ExperienceProposal.Create(itinerary.Id, segment.Id, "owner", "Lunch", "Local cuisine",
+                43, 11, ExperiencePricingType.Paid, 25m).Value!;
+            second.Approve();
+            var package = ExperiencePackage.Create(itinerary.Id, segment.Id, "owner", "Tour and lunch", 35m,
+                new[] { proposal, second }).Value!;
+            package.CurrentVersion.Approve("editor");
+            db.ExperienceProposals.Add(second);
+            db.ExperiencePackages.Add(package);
+        }
+
         await db.SaveChangesAsync();
         return (itinerary, proposal);
     }

@@ -44,13 +44,9 @@ public class ItineraryStop
         if (string.IsNullOrWhiteSpace(description))
             errors.Add("Stop description is required.");
 
-        if (double.IsNaN(latitude) || double.IsInfinity(latitude)
-            || latitude < -90 || latitude > 90)
-            errors.Add("Latitude must be between -90 and 90.");
-
-        if (double.IsNaN(longitude) || double.IsInfinity(longitude)
-            || longitude < -180 || longitude > 180)
-            errors.Add("Longitude must be between -180 and 180.");
+        var coordinates = GeoCoordinates.Create(latitude, longitude);
+        if (coordinates.IsFailure)
+            errors.AddRange(coordinates.Errors);
 
         if (errors.Count > 0)
             return Result<ItineraryStop>.Failure(errors);
@@ -60,8 +56,8 @@ public class ItineraryStop
             Id = Guid.NewGuid(),
             Name = name!.Trim(),
             Description = description!.Trim(),
-            Latitude = latitude,
-            Longitude = longitude
+            Latitude = coordinates.Value.Latitude,
+            Longitude = coordinates.Value.Longitude
         };
 
         return Result<ItineraryStop>.Success(stop);
@@ -84,21 +80,17 @@ public class ItineraryStop
         if (string.IsNullOrWhiteSpace(description))
             errors.Add("Stop description is required.");
 
-        if (double.IsNaN(latitude) || double.IsInfinity(latitude)
-            || latitude < -90 || latitude > 90)
-            errors.Add("Latitude must be between -90 and 90.");
-
-        if (double.IsNaN(longitude) || double.IsInfinity(longitude)
-            || longitude < -180 || longitude > 180)
-            errors.Add("Longitude must be between -180 and 180.");
+        var coordinates = GeoCoordinates.Create(latitude, longitude);
+        if (coordinates.IsFailure)
+            errors.AddRange(coordinates.Errors);
 
         if (errors.Count > 0)
             return Result<ItineraryStop>.Failure(errors);
 
         Name = name!.Trim();
         Description = description!.Trim();
-        Latitude = latitude;
-        Longitude = longitude;
+        Latitude = coordinates.Value.Latitude;
+        Longitude = coordinates.Value.Longitude;
 
         return Result<ItineraryStop>.Success(this);
     }
