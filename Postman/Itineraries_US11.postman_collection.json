@@ -661,6 +661,92 @@
           }
         }
       ]
+    },
+    {
+      "name": "23. Verify Removal in Tourist Summary",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/public-catalog/{{itineraryId}}/personalization/summary",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"selectedExperienceIds\": [\n    \"{{proposalId}}\"\n  ]\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Selected deadline removed\", () => pm.expect(pm.response.json().selectedExperiences[0].cancellationDeadlineHours).to.eql(null));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "24. Withdraw Proposal",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Operator-Id",
+            "value": "{{operatorId}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposalId}}/withdraw"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Status is Withdrawn\", () => pm.expect(pm.response.json().status).to.eql(\"Withdrawn\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "25. Reject Deadline Change on Withdrawn Proposal",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "X-Operator-Id",
+            "value": "{{operatorId}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposalId}}/cancellation-deadline",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"cancellationDeadlineHours\": 12\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ]
     }
   ],
   "variable": [

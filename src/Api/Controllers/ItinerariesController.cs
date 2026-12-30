@@ -1,3 +1,4 @@
+using Api.Filters;
 using Application.DTOs.Requests;
 using Application.DTOs.Responses;
 using Application.Interfaces;
@@ -607,6 +608,7 @@ public class ItinerariesController : ControllerBase
     /// US11 AC01-AC04, AC07: Set the hours before the experience starts or send null to clear the deadline.
     /// </summary>
     [HttpPut("{id:guid}/proposals/{proposalId:guid}/cancellation-deadline")]
+    [RequireOperatorHeader]
     [ProducesResponseType(typeof(ExperienceProposalResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -626,7 +628,7 @@ public class ItinerariesController : ControllerBase
             return Ok(result.Value);
 
         var error = result.Errors.FirstOrDefault();
-        if (error == "Proposal not found.")
+        if (error is "Itinerary not found." or "Proposal not found.")
             return NotFound(new { error });
         if (error is "Authenticated operator is required." or "Only the proposal owner can change its cancellation deadline.")
             return StatusCode(StatusCodes.Status403Forbidden, new { error });

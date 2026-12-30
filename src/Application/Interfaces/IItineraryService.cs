@@ -172,7 +172,7 @@ public interface IItineraryService
     Task<Result<ExperienceProposalResponse>> UpdateCancellationDeadlineAsync(
         Guid itineraryId,
         Guid proposalId,
-        UpdateCancellationDeadlineRequest request,
+        UpdateCancellationDeadlineRequest? request,
         string authenticatedOperatorId,
         CancellationToken cancellationToken = default);
 

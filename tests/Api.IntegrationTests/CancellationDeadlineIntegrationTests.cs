@@ -108,6 +108,11 @@ public class CancellationDeadlineIntegrationTests
             detail.Packages.Single().IncludedExperiences.Single(p => p.Id == proposal.Id)
                 .CancellationDeadlineHours.Should().Be(hours);
 
+            var ownerPackage = (await _client.GetFromJsonAsync<ExperiencePackageResponse>(
+                $"/api/itineraries/{itinerary.Id}/packages/{package.Id}"))!;
+            ownerPackage.IncludedExperiences.Single(i => i.ProposalId == proposal.Id)
+                .CancellationDeadlineHours.Should().Be(hours);
+
             var single = await GetSummaryAsync(summaryPath, new(new[] { proposal.Id }));
             single.SelectedExperiences.Single().CancellationDeadlineHours.Should().Be(hours);
             single.TotalCostPerPerson.Should().Be(20m);
@@ -133,9 +138,14 @@ public class CancellationDeadlineIntegrationTests
         var missing = await _client.PutAsJsonAsync(DeadlinePath(itinerary.Id, Guid.NewGuid()), new UpdateCancellationDeadlineRequest(4));
         missing.StatusCode.Should().Be(HttpStatusCode.NotFound);
 
+        var missingItinerary = await _client.PutAsJsonAsync(DeadlinePath(Guid.NewGuid(), proposal.Id), new UpdateCancellationDeadlineRequest(4));
+        missingItinerary.StatusCode.Should().Be(HttpStatusCode.NotFound);
+
         _client.DefaultRequestHeaders.Remove("X-Operator-Id");
         var anonymous = await _client.PutAsJsonAsync(path, new UpdateCancellationDeadlineRequest(4));
         anonymous.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        var anonymousMalformed = await _client.PutAsJsonAsync(path, new { });
+        anonymousMalformed.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         _client.DefaultRequestHeaders.Add("X-Operator-Id", "other");
         var other = await _client.PutAsJsonAsync(path, new UpdateCancellationDeadlineRequest(null));
         other.StatusCode.Should().Be(HttpStatusCode.Forbidden);
@@ -157,6 +167,33 @@ public class CancellationDeadlineIntegrationTests
         var cleared = await _client.PostAsJsonAsync(path, new { cancellationDeadlineHours = (int?)null });
         cleared.StatusCode.Should().Be(HttpStatusCode.Created);
         (await cleared.Content.ReadFromJsonAsync<ExperienceProposalResponse>())!.CancellationDeadlineHours.Should().BeNull();
+
+        var overridden = await _client.PostAsJsonAsync(path, new { cancellationDeadlineHours = 6 });
+        overridden.StatusCode.Should().Be(HttpStatusCode.Created);
+        (await overridden.Content.ReadFromJsonAsync<ExperienceProposalResponse>())!.CancellationDeadlineHours.Should().Be(6);
+
+        foreach (var invalid in new object[] { -1, 1.5, "12" })
+        {
+            var rejected = await _client.PostAsJsonAsync(path, new { cancellationDeadlineHours = invalid });
+            rejected.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        }
+    }
+
+    [Fact]
+    public async Task AC04_WithdrawnProposal_ShouldRejectDeadlineChanges()
+    {
+        var (itinerary, proposal) = await SeedAsync();
+        var withdraw = await _client.PostAsync($"/api/itineraries/{itinerary.Id}/proposals/{proposal.Id}/withdraw", null);
+        withdraw.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var update = await _client.PutAsJsonAsync(DeadlinePath(itinerary.Id, proposal.Id),
+            new UpdateCancellationDeadlineRequest(12));
+        update.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        await using var db = new ApplicationDbContext(_options);
+        var saved = await db.ExperienceProposals.SingleAsync(p => p.Id == proposal.Id);
+        saved.CancellationDeadlineHours.Should().Be(24);
+        saved.Status.Should().Be(ProposalStatus.Withdrawn);
     }
 
     [Fact]

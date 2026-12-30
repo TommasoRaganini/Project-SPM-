@@ -30,8 +30,8 @@ ProjectSPM.slnx
 │   └── Api/                    # Presentation layer (ASP.NET Core REST API, Swagger/OpenAPI)
 │       └── Controllers/        # ItinerariesController, ExperiencePackagesController
 ├── tests/
-│   ├── Domain.Tests/           # Unit and service test suite (233 automated tests)
-│   └── Api.IntegrationTests/   # ASP.NET Core + PostgreSQL integration test suite (44 tests)
+│   ├── Domain.Tests/           # Unit and service test suite (243 automated tests)
+│   └── Api.IntegrationTests/   # ASP.NET Core + PostgreSQL integration test suite (51 tests)
 └── Postman/
     ├── Itineraries_US01.postman_collection.json # Postman collection for US01
     ├── Itineraries_US02.postman_collection.json # Postman collection for US02
@@ -77,7 +77,7 @@ Run the unit, service and integration tests:
 ```bash
 dotnet test ProjectSPM.sln
 ```
-*The suite includes 277 tests (233 domain and service tests + 44 API and PostgreSQL integration tests).*
+*The suite includes 294 tests (243 domain and service tests + 51 API and PostgreSQL integration tests).*
 
 ### 3. Launch the Backend API
 Start the ASP.NET Core Web API:
