@@ -1,0 +1,24 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/{{itineraryId}}/segments/{{segment1Id}}/proposals"
+method: POST
+headers:
+  X-Operator-Id: "{{operatorId}}"
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "title": "Olive Oil Mill",
+      "description": "Tour and tasting.",
+      "latitude": 43.54,
+      "longitude": 11.34,
+      "pricingType": "Paid",
+      "price": 30
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 201", () => pm.response.to.have.status(201));
+      pm.test("Cancellation deadline in hours", () => pm.expect(pm.response.json().cancellationDeadlineHours).to.eql(null));
+    language: text/javascript
+order: 6000

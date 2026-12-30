@@ -162,6 +162,10 @@ namespace Infrastructure.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
+                    b.Property<int?>("CancellationDeadlineHours")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
                     b.Property<DateTime?>("CopiedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -228,7 +232,10 @@ namespace Infrastructure.Migrations
 
                     b.HasIndex("ItineraryId", "SegmentId");
 
-                    b.ToTable("experience_proposals", (string)null);
+                    b.ToTable("experience_proposals", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_experience_proposals_CancellationDeadlineHours", "\"CancellationDeadlineHours\" >= 0");
+                        });
                 });
 
             modelBuilder.Entity("Domain.Entities.ExperienceTimeSlot", b =>

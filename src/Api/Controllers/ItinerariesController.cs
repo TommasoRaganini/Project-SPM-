@@ -1,3 +1,4 @@
+using Api.Filters;
 using Application.DTOs.Requests;
 using Application.DTOs.Responses;
 using Application.Interfaces;
@@ -598,6 +599,38 @@ public class ItinerariesController : ControllerBase
         if (error == "Proposal not found.")
             return NotFound(new { error });
         if (error == "Only the proposal owner can change its price.")
+            return StatusCode(StatusCodes.Status403Forbidden, new { error });
+
+        return BadRequest(new { errors = result.Errors });
+    }
+
+    /// <summary>
+    /// US11 AC01-AC04, AC07: Set the hours before the experience starts or send null to clear the deadline.
+    /// </summary>
+    [HttpPut("{id:guid}/proposals/{proposalId:guid}/cancellation-deadline")]
+    [RequireOperatorHeader]
+    [ProducesResponseType(typeof(ExperienceProposalResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> UpdateCancellationDeadline(
+        [FromRoute] Guid id,
+        [FromRoute] Guid proposalId,
+        [FromBody] UpdateCancellationDeadlineRequest request,
+        [FromHeader(Name = "X-Operator-Id")] string? operatorId,
+        CancellationToken cancellationToken)
+    {
+        var result = await _itineraryService.UpdateCancellationDeadlineAsync(
+            id, proposalId, request, operatorId ?? string.Empty, cancellationToken);
+
+        if (result.IsSuccess)
+            return Ok(result.Value);
+
+        var error = result.Errors.FirstOrDefault();
+        if (error is "Itinerary not found." or "Proposal not found.")
+            return NotFound(new { error });
+        if (error is "Authenticated operator is required." or "Only the proposal owner can change its cancellation deadline.")
             return StatusCode(StatusCodes.Status403Forbidden, new { error });
 
         return BadRequest(new { errors = result.Errors });

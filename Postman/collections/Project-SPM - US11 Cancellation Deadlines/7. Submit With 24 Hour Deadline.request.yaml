@@ -1,0 +1,26 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/{{itineraryId}}/segments/{{segment1Id}}/proposals"
+method: POST
+headers:
+  X-Operator-Id: "{{operatorId}}"
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "title": "Wine Tasting",
+      "description": "Guided tasting of Chianti Classico.",
+      "latitude": 43.55,
+      "longitude": 11.33,
+      "pricingType": "Paid",
+      "price": 20,
+      "cancellationDeadlineHours": 24
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 201", () => pm.response.to.have.status(201));
+      pm.test("Cancellation deadline in hours", () => pm.expect(pm.response.json().cancellationDeadlineHours).to.eql(24));
+      pm.collectionVariables.set("proposalId", pm.response.json().id);
+    language: text/javascript
+order: 7000

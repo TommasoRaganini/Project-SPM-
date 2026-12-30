@@ -7,13 +7,15 @@ public record ExperiencePackageItemResponse(
     string Title,
     string PricingType,
     decimal Price,
-    string Status)
+    string Status,
+    int? CancellationDeadlineHours)
 {
     public static ExperiencePackageItemResponse FromEntity(ExperienceProposal proposal) => new(
         proposal.Id,
         proposal.Title,
         proposal.PricingType.ToString(),
         proposal.Price,
-        proposal.Status.ToString());
+        proposal.Status.ToString(),
+        proposal.CancellationDeadlineHours);
 }
 

@@ -593,7 +593,8 @@ public class ItineraryService : IItineraryService
             request.DurationMinutes,
             sourceProposalId: sourceProposalId,
             copiedAtUtc: sourceProposalId.HasValue ? DateTime.UtcNow : null,
-            timeSlots: slots);
+            timeSlots: slots,
+            cancellationDeadlineHours: request.CancellationDeadlineHours);
 
         if (submitResult.IsFailure)
             return Result<ExperienceProposalResponse>.Failure(submitResult.Errors);
@@ -637,6 +638,37 @@ public class ItineraryService : IItineraryService
 
         await _repository.SaveChangesAsync(cancellationToken);
         return Result<ExperienceProposalResponse>.Success(ExperienceProposalResponse.FromEntity(proposal));
+    }
+
+    /// <summary>
+    /// US11 AC04, AC07: Only the owner can change the deadline without triggering another review.
+    /// </summary>
+    public async Task<Result<ExperienceProposalResponse>> UpdateCancellationDeadlineAsync(
+        Guid itineraryId,
+        Guid proposalId,
+        UpdateCancellationDeadlineRequest? request,
+        string authenticatedOperatorId,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(authenticatedOperatorId))
+            return Result<ExperienceProposalResponse>.Failure("Authenticated operator is required.");
+
+        if (request == null)
+            return Result<ExperienceProposalResponse>.Failure("Cancellation deadline payload is required.");
+
+        var itinerary = await _repository.GetByIdAsync(itineraryId, cancellationToken);
+        if (itinerary == null)
+            return Result<ExperienceProposalResponse>.Failure("Itinerary not found.");
+
+        var result = itinerary.UpdateProposalCancellationDeadline(
+            proposalId,
+            authenticatedOperatorId,
+            request.CancellationDeadlineHours);
+        if (result.IsFailure)
+            return Result<ExperienceProposalResponse>.Failure(result.Errors);
+
+        await _repository.SaveChangesAsync(cancellationToken);
+        return Result<ExperienceProposalResponse>.Success(ExperienceProposalResponse.FromEntity(result.Value!));
     }
 
     public async Task<Result<ExperienceProposalResponse>> ApproveProposalAsync(

@@ -300,7 +300,8 @@ public class Itinerary
         Guid? sourceProposalId = null,
         DateTime? copiedAtUtc = null,
         DateTime? createdAtUtc = null,
-        IReadOnlyList<ExperienceTimeSlot>? timeSlots = null)
+        IReadOnlyList<ExperienceTimeSlot>? timeSlots = null,
+        int? cancellationDeadlineHours = null)
     {
         var targetCheck = ValidateProposalSubmission(segmentId);
         if (targetCheck.IsFailure)
@@ -322,7 +323,8 @@ public class Itinerary
             sourceProposalId,
             copiedAtUtc,
             createdAtUtc,
-            timeSlots);
+            timeSlots,
+            cancellationDeadlineHours);
 
         if (proposalResult.IsFailure)
         {
@@ -574,6 +576,28 @@ public class Itinerary
         }
 
         return Result<ExperienceProposal>.Success(proposal);
+    }
+
+    /// <summary>
+    /// US11 AC01-AC04, AC07: Updates or clears the cancellation deadline of a proposal owned by the operator
+    /// without altering its approval state or package selectability.
+    /// </summary>
+    public Result<ExperienceProposal> UpdateProposalCancellationDeadline(
+        Guid proposalId,
+        string? operatorId,
+        int? cancellationDeadlineHours)
+    {
+        if (string.IsNullOrWhiteSpace(operatorId))
+            return Result<ExperienceProposal>.Failure("Authenticated operator is required.");
+
+        var proposal = _proposals.FirstOrDefault(p => p.Id == proposalId);
+        if (proposal == null)
+            return Result<ExperienceProposal>.Failure("Proposal not found.");
+
+        if (!string.Equals(proposal.OperatorId, operatorId.Trim(), StringComparison.Ordinal))
+            return Result<ExperienceProposal>.Failure("Only the proposal owner can change its cancellation deadline.");
+
+        return proposal.UpdateCancellationDeadline(cancellationDeadlineHours);
     }
 
     /// <summary>

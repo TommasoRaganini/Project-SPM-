@@ -1,4 +1,5 @@
 using Api.Serialization;
+using Api.Swagger;
 using Application.Interfaces;
 using Application.Services;
 using Infrastructure.Persistence;
@@ -26,6 +27,8 @@ builder.Services.AddControllers()
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
 {
+    c.SchemaFilter<CancellationDeadlineFilter>();
+    c.OperationFilter<CancellationDeadlineFilter>();
     c.SwaggerDoc("v1", new()
     {
         Title = "Tourist Itinerary Management System API",
