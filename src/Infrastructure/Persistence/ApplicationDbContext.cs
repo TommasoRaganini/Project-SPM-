@@ -1,3 +1,4 @@
+
 using Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -18,6 +19,9 @@ public class ApplicationDbContext : DbContext
     public DbSet<ExperiencePackage> ExperiencePackages => Set<ExperiencePackage>();
     public DbSet<ExperiencePackageVersion> ExperiencePackageVersions => Set<ExperiencePackageVersion>();
     public DbSet<ExperiencePackageVersionItem> ExperiencePackageVersionItems => Set<ExperiencePackageVersionItem>();
+
+    // US13: Anonymous tourist experience ratings.
+    public DbSet<ExperienceRating> ExperienceRatings => Set<ExperienceRating>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

@@ -1,3 +1,4 @@
+
 using Application.Interfaces;
 using Domain.Entities;
 using Infrastructure.Persistence;
@@ -28,7 +29,28 @@ public class ExperienceProposalRepository : IExperienceProposalRepository
     {
         var proposal = await _context.ExperienceProposals
             .Include(p => p.TimeSlots)
-            .FirstOrDefaultAsync(p => p.ItineraryId == itineraryId && p.Id == proposalId, cancellationToken);
+            .FirstOrDefaultAsync(
+                p => p.ItineraryId == itineraryId && p.Id == proposalId,
+                cancellationToken);
+
+        proposal?.RestoreState();
+        return proposal;
+    }
+
+    /// <summary>
+    /// US13:
+    /// Retrieves an experience proposal using only its identifier,
+    /// allowing tourists to access an experience for rating.
+    /// </summary>
+    public async Task<ExperienceProposal?> GetByIdAsync(
+        Guid proposalId,
+        CancellationToken cancellationToken = default)
+    {
+        var proposal = await _context.ExperienceProposals
+            .Include(p => p.TimeSlots)
+            .FirstOrDefaultAsync(
+                p => p.Id == proposalId,
+                cancellationToken);
 
         proposal?.RestoreState();
         return proposal;
@@ -58,6 +80,7 @@ public class ExperienceProposalRepository : IExperienceProposalRepository
             return Array.Empty<ExperienceProposal>();
 
         var distinctIds = proposalIds.Distinct().ToList();
+
         var proposals = await _context.ExperienceProposals
             .Include(p => p.TimeSlots)
             .Where(p => p.ItineraryId == itineraryId && distinctIds.Contains(p.Id))
@@ -75,7 +98,11 @@ public class ExperienceProposalRepository : IExperienceProposalRepository
         CancellationToken cancellationToken = default)
     {
         await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
-        if (!await PostgreSqlConcurrencyLocks.LockOpenItineraryAsync(_context, itineraryId, cancellationToken))
+
+        if (!await PostgreSqlConcurrencyLocks.LockOpenItineraryAsync(
+            _context,
+            itineraryId,
+            cancellationToken))
         {
             _context.ChangeTracker.Clear();
             return false;
@@ -83,12 +110,13 @@ public class ExperienceProposalRepository : IExperienceProposalRepository
 
         await _context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+
         return true;
     }
 
-    public async Task SaveChangesAsync(CancellationToken cancellationToken = default)
+    public async Task SaveChangesAsync(
+        CancellationToken cancellationToken = default)
     {
         await _context.SaveChangesAsync(cancellationToken);
     }
 }
-
