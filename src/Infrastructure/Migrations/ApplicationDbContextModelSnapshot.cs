@@ -162,6 +162,9 @@ namespace Infrastructure.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime?>("ApprovedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int?>("CancellationDeadlineHours")
                         .IsConcurrencyToken()
                         .HasColumnType("integer");
@@ -399,6 +402,11 @@ namespace Infrastructure.Migrations
 
                     b.Property<Guid>("FromStopId")
                         .HasColumnType("uuid");
+
+                    b.Property<bool>("IsRankingEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
 
                     b.Property<Guid>("ItineraryId")
                         .HasColumnType("uuid");

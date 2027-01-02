@@ -1,9 +1,12 @@
+
 using Domain.Entities;
 
 namespace Application.DTOs.Responses;
 
 /// <summary>
 /// Detailed response model for viewing a published itinerary and its ordered stops.
+/// US14 AC06: Includes public experience data with ranking position,
+/// average rating score and rating count.
 /// </summary>
 public record PublicItineraryDetailResponse(
     Guid Id,
@@ -18,6 +21,7 @@ public record PublicItineraryDetailResponse(
 {
     public static PublicItineraryDetailResponse FromEntity(
         Itinerary itinerary,
+        IReadOnlyList<PublicExperienceResponse> experiences,
         IReadOnlyCollection<ExperienceProposal> proposals,
         IReadOnlyCollection<ExperiencePackage> packages)
     {
@@ -29,18 +33,17 @@ public record PublicItineraryDetailResponse(
             itinerary.Theme,
             itinerary.Description,
             itinerary.GeographicalArea,
-            itinerary.GetOrderedStops().Select(ItineraryStopResponse.FromEntity).ToList(),
-            proposals
-                .Where(proposal => proposal.State.IsSelectableByTourist)
-                .Select(PublicExperienceResponse.FromEntity)
+            itinerary.GetOrderedStops()
+                .Select(ItineraryStopResponse.FromEntity)
                 .ToList(),
+            experiences,
             packages
                 .Where(package => package.EvaluateAvailability(proposals).IsSelectable)
                 .OrderBy(package => package.CreatedAtUtc)
                 .ThenBy(package => package.Id)
-                .Select(package => PublicExperiencePackageResponse.FromEntity(package, proposalsById))
+                .Select(package =>
+                    PublicExperiencePackageResponse.FromEntity(package, proposalsById))
                 .ToList()
         );
     }
 }
-

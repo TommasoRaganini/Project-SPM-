@@ -1,3 +1,4 @@
+
 using Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -27,6 +28,11 @@ public class ItinerarySegmentConfiguration : IEntityTypeConfiguration<ItineraryS
         builder.Property(x => x.Position)
             .IsRequired();
 
+        // US14 AC01: Ranking disabled by default.
+        builder.Property(x => x.IsRankingEnabled)
+            .IsRequired()
+            .HasDefaultValue(false);
+
         builder.HasIndex(x => new { x.ItineraryId, x.Position });
 
         builder.HasOne<ItineraryStop>()
@@ -40,4 +46,3 @@ public class ItinerarySegmentConfiguration : IEntityTypeConfiguration<ItineraryS
             .OnDelete(DeleteBehavior.Cascade);
     }
 }
-

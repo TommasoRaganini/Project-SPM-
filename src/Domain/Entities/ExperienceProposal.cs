@@ -1,3 +1,4 @@
+
 using Domain.Common;
 using Domain.States;
 
@@ -23,12 +24,18 @@ public class ExperienceProposal
     public ExperiencePricingType PricingType { get; private set; }
     public decimal Price { get; private set; }
     public int? DurationMinutes { get; private set; }
+
     // US11 AC03: null means no deadline; zero means the start of the experience.
     public int? CancellationDeadlineHours { get; private set; }
+
     public Guid? SourceProposalId { get; private set; }
     public DateTime? CopiedAtUtc { get; private set; }
+
     public ProposalStatus Status { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
+
+    // US14 AC03: records when the proposal was approved.
+    public DateTime? ApprovedAtUtc { get; private set; }
 
     private readonly List<ExperienceTimeSlot> _timeSlots = new();
     public IReadOnlyCollection<ExperienceTimeSlot> TimeSlots => _timeSlots.AsReadOnly();
@@ -100,6 +107,7 @@ public class ExperienceProposal
                     errors.Add($"Time slots overlap on {slot.Day}.");
                     break;
                 }
+
                 previous = slot;
             }
         }
@@ -222,15 +230,18 @@ public class ExperienceProposal
     }
 
     /// <summary>
-    /// Transitions a PendingApproval proposal to Approved (US19 prerequisite for US09).
+    /// Transitions a PendingApproval proposal to Approved.
+    /// US14 AC03: records the approval date for ranking tie-breaks.
     /// </summary>
-    public Result<ExperienceProposal> Approve()
+    public Result<ExperienceProposal> Approve(DateTime? approvedAtUtc = null)
     {
         if (!State.CanBeEvaluatedByEditor)
             return Result<ExperienceProposal>.Failure(
                 "Only proposals in PendingApproval status can be approved.");
 
+        ApprovedAtUtc = approvedAtUtc ?? DateTime.UtcNow;
         TransitionTo(new ApprovedProposalState());
+
         return Result<ExperienceProposal>.Success(this);
     }
 

@@ -1,9 +1,11 @@
+
 using Domain.Common;
 
 namespace Domain.Entities;
 
 /// <summary>
 /// Represents a route segment connecting two consecutive fixed stops of an itinerary.
+/// US14 AC01: Experience ranking is disabled by default and can be enabled or disabled.
 /// </summary>
 public class ItinerarySegment
 {
@@ -12,6 +14,12 @@ public class ItinerarySegment
     public Guid FromStopId { get; private set; }
     public Guid ToStopId { get; private set; }
     public int Position { get; private set; }
+
+    /// <summary>
+    /// Indicates whether experience ranking is enabled for this segment.
+    /// US14 AC01.
+    /// </summary>
+    public bool IsRankingEnabled { get; private set; } = false;
 
     // Private constructor for EF Core materialization
     private ItinerarySegment()
@@ -50,10 +58,19 @@ public class ItinerarySegment
             ItineraryId = itineraryId,
             FromStopId = fromStopId,
             ToStopId = toStopId,
-            Position = position
+            Position = position,
+            IsRankingEnabled = false
         });
+    }
+
+    /// <summary>
+    /// Enables or disables experience ranking for this segment.
+    /// US14 AC01.
+    /// </summary>
+    public void SetRankingEnabled(bool enabled)
+    {
+        IsRankingEnabled = enabled;
     }
 
     internal void SetPosition(int position) => Position = position;
 }
-

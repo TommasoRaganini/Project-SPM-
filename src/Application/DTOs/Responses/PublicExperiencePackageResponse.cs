@@ -1,3 +1,4 @@
+
 using Domain.Entities;
 
 namespace Application.DTOs.Responses;
@@ -22,7 +23,7 @@ public record PublicExperiencePackageResponse(
         var included = active.Items
             .Select(i => proposalsById.TryGetValue(i.ProposalId, out var proposal) ? proposal : null)
             .Where(p => p != null)
-            .Select(p => PublicExperienceResponse.FromEntity(p!))
+            .Select(p => PublicExperienceResponse.FromEntity(p!, 0, null, 0))
             .OrderBy(item => item.Id)
             .ToList();
 
@@ -36,4 +37,3 @@ public record PublicExperiencePackageResponse(
             included);
     }
 }
-

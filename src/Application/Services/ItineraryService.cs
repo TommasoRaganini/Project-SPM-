@@ -1,3 +1,4 @@
+
 using Application.DTOs.Requests;
 using Application.DTOs.Responses;
 using Application.Interfaces;
@@ -53,9 +54,6 @@ public class ItineraryService : IItineraryService
         return Result<ItineraryResponse>.Success(ItineraryResponse.FromEntity(loaded.Value!));
     }
 
-    /// <summary>
-    /// Adds a new geolocated fixed stop to a draft itinerary.
-    /// </summary>
     public async Task<Result<ItineraryStopResponse>> AddStopAsync(
         Guid itineraryId,
         CreateItineraryStopRequest request,
@@ -81,9 +79,6 @@ public class ItineraryService : IItineraryService
         return Result<ItineraryStopResponse>.Success(ItineraryStopResponse.FromEntity(result.Value!));
     }
 
-    /// <summary>
-    /// Updates an existing fixed stop in a draft itinerary.
-    /// </summary>
     public async Task<Result<ItineraryStopResponse>> UpdateStopAsync(
         Guid itineraryId,
         Guid stopId,
@@ -111,10 +106,6 @@ public class ItineraryService : IItineraryService
         return Result<ItineraryStopResponse>.Success(ItineraryStopResponse.FromEntity(result.Value!));
     }
 
-    /// <summary>
-    /// Retrieves all fixed stops belonging to an itinerary.
-    /// Draft itineraries require responsible editor authorization.
-    /// </summary>
     public async Task<Result<IEnumerable<ItineraryStopResponse>>> GetStopsAsync(
         Guid itineraryId,
         string? authenticatedEditorId = null,
@@ -131,9 +122,6 @@ public class ItineraryService : IItineraryService
         return Result<IEnumerable<ItineraryStopResponse>>.Success(stops);
     }
 
-    /// <summary>
-    /// Validates and saves a new sequence for fixed stops in a draft itinerary.
-    /// </summary>
     public async Task<Result<IReadOnlyList<ItineraryStopResponse>>> ReorderStopsAsync(
         Guid itineraryId,
         ReorderItineraryStopsRequest request,
@@ -154,10 +142,6 @@ public class ItineraryService : IItineraryService
             result.Value!.Select(ItineraryStopResponse.FromEntity).ToList());
     }
 
-    /// <summary>
-    /// Returns the itinerary segments connecting consecutive stops in saved order.
-    /// Draft itineraries require responsible editor authorization.
-    /// </summary>
     public async Task<Result<IReadOnlyList<ItinerarySegmentResponse>>> GetSegmentsAsync(
         Guid itineraryId,
         string? authenticatedEditorId = null,
@@ -169,24 +153,28 @@ public class ItineraryService : IItineraryService
 
         var itinerary = loaded.Value!;
         var orderedSegments = itinerary.GetOrderedSegments().ToList();
+
         if (orderedSegments.Count > 0)
         {
             var mapped = orderedSegments
-                .Select(segment => new ItinerarySegmentResponse(segment.FromStopId, segment.ToStopId))
+                .Select(segment => new ItinerarySegmentResponse(
+                    segment.FromStopId,
+                    segment.ToStopId,
+                    segment.IsRankingEnabled))
                 .ToList();
+
             return Result<IReadOnlyList<ItinerarySegmentResponse>>.Success(mapped);
         }
 
         var stops = itinerary.GetOrderedStops().ToList();
-        var fallbackSegments = stops.Zip(stops.Skip(1),
-            (from, to) => new ItinerarySegmentResponse(from.Id, to.Id)).ToList();
+        var fallbackSegments = stops.Zip(
+                stops.Skip(1),
+                (from, to) => new ItinerarySegmentResponse(from.Id, to.Id))
+            .ToList();
+
         return Result<IReadOnlyList<ItinerarySegmentResponse>>.Success(fallbackSegments);
     }
 
-    /// <summary>
-    /// Returns detailed segments including segment identifiers and stop names.
-    /// Draft itineraries require responsible editor authorization.
-    /// </summary>
     public async Task<Result<IReadOnlyList<ItinerarySegmentDetailResponse>>> GetDetailedSegmentsAsync(
         Guid itineraryId,
         string? authenticatedEditorId = null,
@@ -201,8 +189,69 @@ public class ItineraryService : IItineraryService
     }
 
     /// <summary>
-    /// Validates prerequisites and publishes a draft itinerary.
+    /// Enables experience ranking for a segment.
+    /// US14 AC01 and AC08.
     /// </summary>
+    public async Task<Result<ItinerarySegmentResponse>> EnableSegmentRankingAsync(
+        Guid itineraryId,
+        Guid segmentId,
+        string authenticatedEditorId,
+        CancellationToken cancellationToken = default)
+    {
+        var loaded = await LoadSegmentForRankingAsync(
+            itineraryId,
+            segmentId,
+            authenticatedEditorId,
+            cancellationToken);
+
+        if (loaded.IsFailure)
+            return Result<ItinerarySegmentResponse>.Failure(loaded.ErrorType, loaded.Errors);
+
+        var segment = loaded.Value!;
+
+        segment.SetRankingEnabled(true);
+
+        await _repository.SaveChangesAsync(cancellationToken);
+
+        return Result<ItinerarySegmentResponse>.Success(
+            new ItinerarySegmentResponse(
+                segment.FromStopId,
+                segment.ToStopId,
+                segment.IsRankingEnabled));
+    }
+
+    /// <summary>
+    /// Disables experience ranking for a segment.
+    /// US14 AC01 and AC08.
+    /// </summary>
+    public async Task<Result<ItinerarySegmentResponse>> DisableSegmentRankingAsync(
+        Guid itineraryId,
+        Guid segmentId,
+        string authenticatedEditorId,
+        CancellationToken cancellationToken = default)
+    {
+        var loaded = await LoadSegmentForRankingAsync(
+            itineraryId,
+            segmentId,
+            authenticatedEditorId,
+            cancellationToken);
+
+        if (loaded.IsFailure)
+            return Result<ItinerarySegmentResponse>.Failure(loaded.ErrorType, loaded.Errors);
+
+        var segment = loaded.Value!;
+
+        segment.SetRankingEnabled(false);
+
+        await _repository.SaveChangesAsync(cancellationToken);
+
+        return Result<ItinerarySegmentResponse>.Success(
+            new ItinerarySegmentResponse(
+                segment.FromStopId,
+                segment.ToStopId,
+                segment.IsRankingEnabled));
+    }
+
     public async Task<Result<ItineraryResponse>> PublishItineraryAsync(
         Guid id,
         string authenticatedEditorId,
@@ -277,12 +326,14 @@ public class ItineraryService : IItineraryService
             return Result<ItineraryParticipationResponse>.Failure(loaded.ErrorType, loaded.Errors);
 
         var itinerary = loaded.Value!;
+
         if (!itinerary.State.CanManageParticipation)
             return Result<ItineraryParticipationResponse>.Failure(
                 "Participation can only be managed for published itineraries.");
 
         var status = request?.Status?.Trim();
         var open = string.Equals(status, nameof(ParticipationStatus.Open), StringComparison.OrdinalIgnoreCase);
+
         if (!open && !string.Equals(status, nameof(ParticipationStatus.Closed), StringComparison.OrdinalIgnoreCase))
         {
             return Result<ItineraryParticipationResponse>.Failure(
@@ -350,6 +401,37 @@ public class ItineraryService : IItineraryService
         return Result<IReadOnlyList<ItineraryResponse>>.Success(mapped);
     }
 
+    private async Task<Result<ItinerarySegment>> LoadSegmentForRankingAsync(
+        Guid itineraryId,
+        Guid segmentId,
+        string authenticatedEditorId,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(authenticatedEditorId))
+            return Result<ItinerarySegment>.Forbidden(
+                "Authentication as the responsible editor is required.");
+
+        var itinerary = await _repository.GetByIdWithSegmentsAsync(
+            itineraryId,
+            cancellationToken);
+
+        if (itinerary == null)
+            return Result<ItinerarySegment>.NotFound("Itinerary not found.");
+
+        if (!IsAuthorizedEditor(itinerary, authenticatedEditorId))
+            return Result<ItinerarySegment>.Forbidden(
+                "You are not authorized to manage ranking for this itinerary.");
+
+        var segment = itinerary.GetOrderedSegments()
+            .FirstOrDefault(x => x.Id == segmentId);
+
+        if (segment == null)
+            return Result<ItinerarySegment>.NotFound(
+                "Segment not found for this itinerary.");
+
+        return Result<ItinerarySegment>.Success(segment);
+    }
+
     private async Task<Result<Itinerary>> LoadForReadAsync(
         Guid id,
         string? authenticatedEditorId,
@@ -359,8 +441,12 @@ public class ItineraryService : IItineraryService
         if (itinerary == null)
             return Result<Itinerary>.NotFound("Itinerary not found.");
 
-        if (itinerary.Status == ItineraryStatus.Draft && !IsAuthorizedEditor(itinerary, authenticatedEditorId ?? string.Empty))
-            return Result<Itinerary>.Forbidden("You are not authorized to access this itinerary.");
+        if (itinerary.Status == ItineraryStatus.Draft &&
+            !IsAuthorizedEditor(itinerary, authenticatedEditorId ?? string.Empty))
+        {
+            return Result<Itinerary>.Forbidden(
+                "You are not authorized to access this itinerary.");
+        }
 
         return Result<Itinerary>.Success(itinerary);
     }
@@ -392,7 +478,8 @@ public class ItineraryService : IItineraryService
                 StringComparison.Ordinal);
     }
 
-    private static IReadOnlyList<ItinerarySegmentDetailResponse> MapDetailedSegments(Itinerary itinerary)
+    private static IReadOnlyList<ItinerarySegmentDetailResponse> MapDetailedSegments(
+        Itinerary itinerary)
     {
         var stopsById = itinerary.Stops.ToDictionary(s => s.Id, s => s.Name);
 
@@ -404,7 +491,8 @@ public class ItineraryService : IItineraryService
                 segment.FromStopId,
                 stopsById.TryGetValue(segment.FromStopId, out var fromName) ? fromName : string.Empty,
                 segment.ToStopId,
-                stopsById.TryGetValue(segment.ToStopId, out var toName) ? toName : string.Empty))
+                stopsById.TryGetValue(segment.ToStopId, out var toName) ? toName : string.Empty,
+                segment.IsRankingEnabled))
             .ToList();
     }
 

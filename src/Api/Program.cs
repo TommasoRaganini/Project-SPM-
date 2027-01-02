@@ -28,9 +28,7 @@ builder.Services.AddScoped<IExperienceProposalService, ExperienceProposalService
 builder.Services.AddScoped<IPublicCatalogService, PublicCatalogService>();
 builder.Services.AddScoped<IExperiencePackageService, ExperiencePackageService>();
 builder.Services.AddScoped<IExperienceRatingService, ExperienceRatingService>();
-
-// US13: Experience rating service
-builder.Services.AddScoped<IExperienceRatingService, ExperienceRatingService>();
+builder.Services.AddScoped<IExperienceRankingService, ExperienceRankingService>();
 
 // Controllers and Swagger/OpenAPI
 builder.Services.AddControllers()
