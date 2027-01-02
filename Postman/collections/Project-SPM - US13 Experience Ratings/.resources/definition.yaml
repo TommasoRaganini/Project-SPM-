@@ -12,4 +12,4 @@ variables:
   segment1Id: ""
   proposalId: ""
   rating1Id: ""
-
+  longComment: ""
