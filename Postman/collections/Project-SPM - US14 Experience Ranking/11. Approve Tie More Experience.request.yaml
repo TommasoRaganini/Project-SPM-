@@ -1,0 +1,11 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{tieMoreId}}/approve"
+method: POST
+headers:
+  X-Editor-Id: "{{editorId}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("200", () => pm.response.to.have.status(200));
+    language: text/javascript
+order: 11000

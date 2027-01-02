@@ -1,0 +1,11 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/{{itineraryId}}/segments/{{segment1Id}}/ranking/enable"
+method: PUT
+headers:
+  X-Editor-Id: "{{otherEditorId}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("403 Forbidden", () => pm.response.to.have.status(403));
+    language: text/javascript
+order: 19000

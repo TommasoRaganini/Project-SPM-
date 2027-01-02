@@ -1,0 +1,23 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/{{itineraryId}}/segments/{{segment1Id}}/proposals"
+method: POST
+headers:
+  X-Operator-Id: "{{operatorId}}"
+  Content-Type: "application/json"
+body:
+  type: text
+  content: |-
+    {
+      "title": "Historic Center Walk",
+      "description": "Guided cultural walk.",
+      "latitude": 43.162,
+      "longitude": 13.720,
+      "pricingType": "Free"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 201 Created", () => pm.response.to.have.status(201));
+      pm.collectionVariables.set("proposalId", pm.response.json().id);
+    language: text/javascript
+order: 6000

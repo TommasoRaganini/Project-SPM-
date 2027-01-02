@@ -1,0 +1,20 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/public-catalog/{{itineraryId}}"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("200 OK", () => pm.response.to.have.status(200));
+      const exps = pm.response.json().experiences;
+      pm.test("Ranked order with tie-break and unrated last", () => {
+        pm.expect(exps.map(e => e.id)).to.eql([
+          pm.collectionVariables.get("tieMoreId"),
+          pm.collectionVariables.get("tieFewerId"),
+          pm.collectionVariables.get("lowId"),
+          pm.collectionVariables.get("unratedId")
+        ]);
+        pm.expect(exps.map(e => e.position)).to.eql([1, 2, 3, 4]);
+        pm.expect(exps[3].averageScore).to.eql(null);
+      });
+    language: text/javascript
+order: 21000

@@ -1,3 +1,5 @@
+
+using Api.Filters;
 using Application.DTOs.Requests;
 using Application.DTOs.Responses;
 using Application.Interfaces;
@@ -181,6 +183,54 @@ public class ItinerariesController : ApiControllerBase
         CancellationToken cancellationToken)
     {
         var result = await _itineraryService.GetDetailedSegmentsAsync(id, editorId, cancellationToken);
+        return ToActionResult(result);
+    }
+
+    /// <summary>
+    /// Enables rating-based ranking for a specific itinerary segment (US14 AC01).
+    /// Only the responsible editor can enable ranking (US14 AC08).
+    /// </summary>
+    [HttpPut("{id:guid}/segments/{segmentId:guid}/ranking/enable")]
+    [RequireEditorHeader("You are not authorized to manage ranking for this itinerary.")]
+    [ProducesResponseType(typeof(ItinerarySegmentDetailResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> EnableSegmentRanking(
+        [FromRoute] Guid id,
+        [FromRoute] Guid segmentId,
+        [FromHeader(Name = "X-Editor-Id")] string? editorId,
+        CancellationToken cancellationToken)
+    {
+        var result = await _itineraryService.EnableSegmentRankingAsync(
+            id,
+            segmentId,
+            editorId ?? string.Empty,
+            cancellationToken);
+
+        return ToActionResult(result);
+    }
+
+    /// <summary>
+    /// Disables rating-based ranking for a specific itinerary segment (US14 AC01).
+    /// Only the responsible editor can disable ranking (US14 AC08).
+    /// </summary>
+    [HttpPut("{id:guid}/segments/{segmentId:guid}/ranking/disable")]
+    [RequireEditorHeader("You are not authorized to manage ranking for this itinerary.")]
+    [ProducesResponseType(typeof(ItinerarySegmentDetailResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> DisableSegmentRanking(
+        [FromRoute] Guid id,
+        [FromRoute] Guid segmentId,
+        [FromHeader(Name = "X-Editor-Id")] string? editorId,
+        CancellationToken cancellationToken)
+    {
+        var result = await _itineraryService.DisableSegmentRankingAsync(
+            id,
+            segmentId,
+            editorId ?? string.Empty,
+            cancellationToken);
+
         return ToActionResult(result);
     }
 

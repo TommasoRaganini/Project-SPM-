@@ -162,6 +162,9 @@ namespace Infrastructure.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime?>("ApprovedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int?>("CancellationDeadlineHours")
                         .IsConcurrencyToken()
                         .HasColumnType("integer");
@@ -235,6 +238,49 @@ namespace Infrastructure.Migrations
                     b.ToTable("experience_proposals", null, t =>
                         {
                             t.HasCheckConstraint("CK_experience_proposals_CancellationDeadlineHours", "\"CancellationDeadlineHours\" >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("Domain.Entities.ExperienceRating", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Comment")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTimeOffset?>("CommentHiddenAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CommentModerationReason")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ExperienceProposalId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsCommentHidden")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<int>("Score")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExperienceProposalId", "SessionId")
+                        .IsUnique();
+
+                    b.ToTable("experience_ratings", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_experience_ratings_Score", "\"Score\" >= 1 AND \"Score\" <= 5");
                         });
                 });
 
@@ -357,6 +403,11 @@ namespace Infrastructure.Migrations
                     b.Property<Guid>("FromStopId")
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("IsRankingEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<Guid>("ItineraryId")
                         .HasColumnType("uuid");
 
@@ -414,7 +465,7 @@ namespace Infrastructure.Migrations
             modelBuilder.Entity("Domain.Entities.ExperiencePackage", b =>
                 {
                     b.HasOne("Domain.Entities.Itinerary", null)
-                        .WithMany("Packages")
+                        .WithMany()
                         .HasForeignKey("ItineraryId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
@@ -453,7 +504,7 @@ namespace Infrastructure.Migrations
             modelBuilder.Entity("Domain.Entities.ExperienceProposal", b =>
                 {
                     b.HasOne("Domain.Entities.Itinerary", null)
-                        .WithMany("Proposals")
+                        .WithMany()
                         .HasForeignKey("ItineraryId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
@@ -468,6 +519,15 @@ namespace Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("SourceProposalId")
                         .OnDelete(DeleteBehavior.SetNull);
+                });
+
+            modelBuilder.Entity("Domain.Entities.ExperienceRating", b =>
+                {
+                    b.HasOne("Domain.Entities.ExperienceProposal", null)
+                        .WithMany()
+                        .HasForeignKey("ExperienceProposalId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Domain.Entities.ExperienceTimeSlot", b =>
@@ -535,11 +595,7 @@ namespace Infrastructure.Migrations
 
             modelBuilder.Entity("Domain.Entities.Itinerary", b =>
                 {
-                    b.Navigation("Packages");
-
                     b.Navigation("ParticipationHistory");
-
-                    b.Navigation("Proposals");
 
                     b.Navigation("Segments");
 

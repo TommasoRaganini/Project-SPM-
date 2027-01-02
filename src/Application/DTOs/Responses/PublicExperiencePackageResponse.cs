@@ -1,3 +1,4 @@
+
 using Domain.Entities;
 
 namespace Application.DTOs.Responses;
@@ -16,13 +17,25 @@ public record PublicExperiencePackageResponse(
 {
     public static PublicExperiencePackageResponse FromEntity(
         ExperiencePackage package,
-        IReadOnlyDictionary<Guid, ExperienceProposal> proposalsById)
+        IReadOnlyDictionary<Guid, ExperienceProposal> proposalsById,
+        IReadOnlyDictionary<Guid, PublicExperienceResponse>? publicExperiencesById = null)
     {
         var active = package.ActiveApprovedVersion!;
         var included = active.Items
-            .Select(i => proposalsById.TryGetValue(i.ProposalId, out var proposal) ? proposal : null)
+            .Select(i =>
+            {
+                if (publicExperiencesById != null &&
+                    publicExperiencesById.TryGetValue(i.ProposalId, out var publicExp))
+                {
+                    return publicExp;
+                }
+
+                return proposalsById.TryGetValue(i.ProposalId, out var proposal)
+                    ? PublicExperienceResponse.FromEntity(proposal)
+                    : null;
+            })
             .Where(p => p != null)
-            .Select(p => PublicExperienceResponse.FromEntity(p!))
+            .Select(p => p!)
             .OrderBy(item => item.Id)
             .ToList();
 
@@ -36,4 +49,3 @@ public record PublicExperiencePackageResponse(
             included);
     }
 }
-

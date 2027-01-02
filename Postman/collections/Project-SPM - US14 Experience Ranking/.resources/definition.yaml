@@ -1,0 +1,14 @@
+$kind: collection
+description: "End-to-end Postman collection for US14 (AC01-AC08): enable/disable segment ranking, authorization, tie-breakers, unrated placement, dynamic recalculation after withdraw, and default US21 order."
+variables:
+  baseUrl: http://localhost:5207
+  editorId: editor-us14
+  otherEditorId: other-editor-us14
+  operatorId: operator-us14
+  itineraryId: ""
+  segment1Id: ""
+  lowId: ""
+  tieFewerId: ""
+  tieMoreId: ""
+  unratedId: ""
+

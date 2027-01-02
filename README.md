@@ -18,20 +18,20 @@ ProjectSPM.slnx
 ├── src/
 │   ├── Domain/                 # Core entities, Value Objects, State Pattern (zero external dependencies)
 │   │   ├── Common/             # Result pattern & value containers
-│   │   ├── Entities/           # Itinerary aggregate root, ExperienceProposal, ExperiencePackage
+│   │   ├── Entities/           # Itinerary aggregate root, ExperienceProposal, ExperiencePackage, ExperienceRating
 │   │   └── States/             # IItineraryState, IParticipationState, IProposalState, IPackageVersionState
 │   ├── Application/            # Application use cases, DTOs, service & repository interfaces
-│   │   ├── DTOs/               # Request/Response DTOs (itineraries, proposals, packages, summary)
-│   │   ├── Interfaces/         # IItineraryRepository, IItineraryService, IExperiencePackageService
-│   │   └── Services/           # ItineraryService, ExperiencePackageService orchestration
+│   │   ├── DTOs/               # Request/Response DTOs (itineraries, proposals, packages, summary, ratings, ranking)
+│   │   ├── Interfaces/         # IItineraryRepository, IItineraryService, IExperiencePackageService, IExperienceRatingService, IExperienceRankingService
+│   │   └── Services/           # ItineraryService, ExperiencePackageService, ExperienceRatingService, ExperienceRankingService orchestration
 │   ├── Infrastructure/         # Persistence layer (EF Core 8, Npgsql, PostgreSQL mapping)
 │   │   ├── Persistence/        # ApplicationDbContext, EF Core configurations
-│   │   └── Repositories/       # ItineraryRepository
+│   │   └── Repositories/       # ItineraryRepository, ExperienceProposalRepository, ExperiencePackageRepository, ExperienceRatingRepository
 │   └── Api/                    # Presentation layer (ASP.NET Core REST API, Swagger/OpenAPI)
-│       └── Controllers/        # ItinerariesController, ExperiencePackagesController
+│       └── Controllers/        # ItinerariesController, ExperienceProposalsController, ExperiencePackagesController, PublicCatalogController
 ├── tests/
-│   ├── Domain.Tests/           # Unit and service test suite (268 automated tests)
-│   └── Api.IntegrationTests/   # ASP.NET Core + PostgreSQL integration test suite (68 tests)
+│   ├── Domain.Tests/           # Unit and service test suite (337 automated tests)
+│   └── Api.IntegrationTests/   # ASP.NET Core + PostgreSQL integration & API contract test suite (82 tests)
 └── Postman/
     ├── Itineraries_US01.postman_collection.json # Postman collection for US01
     ├── Itineraries_US02.postman_collection.json # Postman collection for US02
@@ -44,7 +44,9 @@ ProjectSPM.slnx
     ├── Itineraries_US09.postman_collection.json # Postman collection for US09
     ├── Itineraries_US10.postman_collection.json # Postman collection for US10
     ├── Itineraries_US11.postman_collection.json # Postman collection for US11
-    └── Itineraries_US12.postman_collection.json # Postman collection for US12
+    ├── Itineraries_US12.postman_collection.json # Postman collection for US12
+    ├── Itineraries_US13.postman_collection.json # Postman collection for US13
+    └── Itineraries_US14.postman_collection.json # Postman collection for US14
 ```
 
 ### Key Patterns Applied
@@ -78,7 +80,7 @@ Run the unit, service and integration tests:
 ```bash
 dotnet test ProjectSPM.sln
 ```
-*The suite includes 336 tests (268 domain and service tests + 68 API and PostgreSQL integration tests).*
+*The suite includes 419 tests (337 domain and service tests + 82 API contract and PostgreSQL integration tests).*
 
 ### 3. Launch the Backend API
 Start the ASP.NET Core Web API:
@@ -86,7 +88,7 @@ Start the ASP.NET Core Web API:
 dotnet run --project src/Api/Api.csproj --launch-profile "http"
 ```
 The API starts listening on **`http://localhost:5207`**.
-The database schema (`itineraries`, `itinerary_stops`, `itinerary_segments`, `itinerary_participation_history`, `experience_proposals`, `experience_time_slots`, `experience_packages`, `experience_package_versions`, and `experience_package_version_items` tables) is migrated automatically on first run via `Migrate()`.
+The database schema (`itineraries`, `itinerary_stops`, `itinerary_segments`, `itinerary_participation_history`, `experience_proposals`, `experience_time_slots`, `experience_packages`, `experience_package_versions`, `experience_package_version_items`, and `experience_ratings` tables) is migrated automatically on first run via `Migrate()`.
 
 ---
 
@@ -166,6 +168,16 @@ Collections located in the `Postman/` directory:
   1. **Setup**: Creates and publishes an itinerary, opens participation and approves a Monday wine tasting with a 24-hour cancellation deadline. The collection calculates future visit dates at runtime.
   2. **Planning & Validation**: Plans, reschedules and clears a visit. Checks the expiry and rejects invalid slots, past dates, duplicate visits and unselected experiences (`AC01`–`AC04`, `AC06`).
   3. **Deselection & New Personalization**: Checks the warning after expiry, verifies that removal resets the cost and confirms that later requests retain no dates or warnings. Clears the deadline and verifies unlimited cancellation (`AC02`, `AC05`, `AC07`).
+
+- **`Itineraries_US13.postman_collection.json`**:
+  1. **Setup & Validation**: Creates and publishes an itinerary, opens participation, submits a proposal and verifies pending proposals and invalid scores/comments (`<1`, `>5`, non-integer, `>500` chars) are rejected (`AC02`, `AC03`).
+  2. **Anonymous Ratings & Summary**: Approves the proposal, checks the empty summary (`null` / `0`), creates and updates a rating from Session 1, adds a second rating from Session 2, and verifies the rounded average and count (`AC01`, `AC04`, `AC06`, `AC08`).
+  3. **Moderation & Deletion**: Rejects comment moderation from an unauthorized editor (`403 Forbidden`), hides a comment as the responsible editor while keeping the score in the summary, verifies `GET .../ratings` masks the hidden comment, and deletes Session 1's rating (`204 No Content`, `AC05`, `AC07`).
+
+- **`Itineraries_US14.postman_collection.json`**:
+  1. **Setup & Default Order**: Creates and publishes an itinerary, opens participation, verifies `isRankingEnabled: false` by default, approves 4 experiences and adds ratings (`AC01`). Consults `GET /api/itineraries/public-catalog/{id}` confirming US21 order with `position: null` and real rating stats (`AC06`, `AC07`).
+  2. **Authorization & Ranking**: Rejects enabling ranking by an unauthorized editor (`403 Forbidden`, `AC08`), enables ranking as the responsible editor, and verifies sorting by average score, rating-count tie-break, unrated placement at the bottom with `averageScore: null`, and `position: 1..4` (`AC02`–`AC04`, `AC06`).
+  3. **Dynamic Recalculation & Disable**: Withdraws the top-ranked experience and verifies immediate removal and position shift (`AC05`), then disables ranking to restore the default US21 order (`AC01`, `AC07`).
 
 ---
 
@@ -319,3 +331,31 @@ Collections located in the `Postman/` directory:
 | **AC05** | Allow deselection even after expiry. | Remove the experience or package from the selection and send its previous visit dates in `deselectedVisits` using the same entry format. The response lists expired visits in `cancellationWarnings` and excludes removed items from the total, even if an operator has since withdrawn an experience. |
 | **AC06** | Reject past dates and recalculate after edits. | A past date in `plannedVisits` returns `400 Bad Request`. Replace a visit to reschedule it or omit its entry to clear the date while keeping the experience selected. |
 | **AC07** | Keep dates within the current personalization. | The client supplies the current selection and dates on each request. The service stores no visit data and the public catalog contains no personal dates. |
+
+### US13: Rate an Approved Experience
+> *As a tourist, I want to rate an approved experience with a score and an optional comment, so that my opinion contributes to the ranking of the experiences.*
+
+| Criterion | Description | Implementation Details |
+|---|---|---|
+| **AC01** | Rate an `Approved` experience with an integer score `1–5` and optional comment without registering. | `POST /api/itineraries/{id}/proposals/{proposalId}/ratings` accepts `X-Session-Id`, `score`, and optional `comment`. `GET .../ratings` returns ratings with hidden comments masked. |
+| **AC02** | Reject scores outside `1–5`, non-integer, missing, and non-`Approved` experiences. | JSON binding, domain validation, and PostgreSQL check constraint (`CK_experience_ratings_Score`) return `400 Bad Request` without saving. |
+| **AC03** | Comment cannot exceed 500 characters. | Enforced in `ExperienceRating` and in PostgreSQL (`character varying(500)`). |
+| **AC04** | Rating is tied to an anonymous session; resubmission updates the previous rating. | Unique index on `(ExperienceProposalId, SessionId)`. `ExperienceRating.Update` updates the row in place; resubmitting an unchanged hidden comment preserves moderation. Concurrent duplicate inserts return `409 Conflict`. |
+| **AC05** | Tourist can delete their own rating from the same session. | `DELETE /api/itineraries/{id}/proposals/{proposalId}/ratings` with `X-Session-Id` returns `204 No Content` (or `404` if missing / `400` if empty session). |
+| **AC06** | Return average score (one decimal digit) and rating count; `null` and `0` when unrated. | `GET /api/itineraries/{id}/proposals/{proposalId}/ratings/summary` validates itinerary/proposal ownership (`404` on mismatch) and computes exact `decimal` aggregation rounded to 1 decimal place (`MidpointRounding.AwayFromZero`). |
+| **AC07** | Competent editor can hide an inappropriate comment with a reason; score remains counted. | `PUT /api/itineraries/{id}/proposals/{proposalId}/ratings/{ratingId}/hide-comment` with `X-Editor-Id` (`RequireEditorHeader` filter) verifies itinerary ownership and proposal membership (preventing cross-itinerary IDOR). Hidden comments return `comment: null` in responses while keeping the score in summaries. |
+| **AC08** | No verification of actual visit or tourist uniqueness. | Anonymous session-based model requires no booking or account. |
+
+### US14: Enable Segment Experience Ranking
+> *As an editor, I want to enable for a segment the ranking of experiences based on tourists’ ratings, so that visitors immediately identify the most appreciated proposals.*
+
+| Criterion | Description | Implementation Details |
+|---|---|---|
+| **AC01** | Competent editor can enable or disable ranking for a segment; disabled by default. | `ItinerarySegment.IsRankingEnabled` defaults to `false`. `PUT /api/itineraries/{id}/segments/{segmentId}/ranking/enable` and `.../disable` return `ItinerarySegmentDetailResponse`. |
+| **AC02** | When enabled, `Approved` experiences are sorted by decreasing average score. | `ExperienceRankingService` aggregates ratings in a single SQL `GROUP BY` query and orders descending by `AverageScore`. |
+| **AC03** | Ties break by rating count, earliest approval date, then alphabetical title. | `ExperienceProposal.ApprovedAtUtc` is stamped from `TimeProvider` on approval. Sorting uses `AverageScore` desc → `RatingCount` desc → `ApprovedAtUtc` asc → `Title` asc (`OrdinalIgnoreCase`) → `Id` asc. |
+| **AC04** | Unrated experiences sit at the bottom ordered by approval date with no score. | Sorted after rated items with `averageScore: null` and `ratingCount: 0`. |
+| **AC05** | Calculated dynamically on every consultation; withdrawn/pending leave immediately. | `PublicCatalogService` filters `State.IsSelectableByTourist` on every read; withdrawn or price-changed proposals drop out immediately. |
+| **AC06** | Public consultation returns position, average score and rating count. | `GET /api/itineraries/public-catalog/{id}` returns `position` (`1..N` when ranking enabled, `null` when disabled), `averageScore`, and `ratingCount` on experiences and package `includedExperiences`. |
+| **AC07** | When disabled, the default US21 order applies. | When no segment enables ranking, exact repository order is preserved across segments with `position: null`. With mixed segments, segments are ordered by `segment.Position` and only enabled segments are ranked. |
+| **AC08** | Only the competent editor can enable or disable ranking. | `[RequireEditorHeader]` returns `403 Forbidden` when `X-Editor-Id` is missing; `ItineraryService` rejects non-owners with `403 Forbidden`. |

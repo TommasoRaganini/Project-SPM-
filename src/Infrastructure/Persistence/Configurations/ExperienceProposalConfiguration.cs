@@ -1,3 +1,4 @@
+
 using Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -70,6 +71,10 @@ public class ExperienceProposalConfiguration : IEntityTypeConfiguration<Experien
         builder.Property(x => x.CreatedAtUtc)
             .IsRequired();
 
+        // US14 AC03: stores the proposal approval date for ranking tie-breaks.
+        builder.Property(x => x.ApprovedAtUtc)
+            .IsRequired(false);
+
         builder.Ignore(x => x.State);
 
         builder.HasOne<Itinerary>()
@@ -92,4 +97,3 @@ public class ExperienceProposalConfiguration : IEntityTypeConfiguration<Experien
         builder.HasIndex(x => x.OperatorId);
     }
 }
-

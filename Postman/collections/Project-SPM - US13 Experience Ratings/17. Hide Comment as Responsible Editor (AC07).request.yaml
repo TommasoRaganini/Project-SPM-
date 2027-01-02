@@ -1,0 +1,20 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposalId}}/ratings/{{rating1Id}}/hide-comment"
+method: PUT
+headers:
+  X-Editor-Id: "{{editorId}}"
+  Content-Type: "application/json"
+body:
+  type: text
+  content: |-
+    {
+      "reason": "Offensive language"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 200 OK", () => pm.response.to.have.status(200));
+      const body = pm.response.json();
+      pm.test("Comment hidden, score kept", () => { pm.expect(body.isCommentHidden).to.eql(true); pm.expect(body.comment).to.eql(null); pm.expect(body.score).to.eql(5); });
+    language: text/javascript
+order: 17000

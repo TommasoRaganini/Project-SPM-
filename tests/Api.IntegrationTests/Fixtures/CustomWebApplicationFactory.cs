@@ -1,3 +1,4 @@
+
 using Infrastructure.Persistence;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -17,7 +18,9 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
-        builder.UseSetting("ConnectionStrings:DefaultConnection", TestConnectionString);
+        builder.UseSetting(
+            "ConnectionStrings:DefaultConnection",
+            TestConnectionString);
     }
 
     protected override IHost CreateHost(IHostBuilder builder)
@@ -29,9 +32,12 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
                 var options = new DbContextOptionsBuilder<ApplicationDbContext>()
                     .UseNpgsql(TestConnectionString)
                     .Options;
+
                 using var db = new ApplicationDbContext(options);
+
                 db.Database.EnsureDeleted();
                 db.Database.Migrate();
+
                 _initialized = true;
             }
         }

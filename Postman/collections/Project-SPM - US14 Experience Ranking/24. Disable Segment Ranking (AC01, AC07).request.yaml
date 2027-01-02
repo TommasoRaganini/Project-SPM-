@@ -1,0 +1,12 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/{{itineraryId}}/segments/{{segment1Id}}/ranking/disable"
+method: PUT
+headers:
+  X-Editor-Id: "{{editorId}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("200 OK", () => pm.response.to.have.status(200));
+      pm.test("Ranking disabled", () => pm.expect(pm.response.json().isRankingEnabled).to.eql(false));
+    language: text/javascript
+order: 24000

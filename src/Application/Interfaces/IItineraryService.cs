@@ -1,3 +1,4 @@
+
 using Application.DTOs.Requests;
 using Application.DTOs.Responses;
 using Domain.Common;
@@ -70,11 +71,30 @@ public interface IItineraryService
 
     /// <summary>
     /// Retrieves detailed consecutive segments including segment identifiers and stop names.
-    /// Draft itineraries require responsible editor authorization.
     /// </summary>
     Task<Result<IReadOnlyList<ItinerarySegmentDetailResponse>>> GetDetailedSegmentsAsync(
         Guid itineraryId,
         string? authenticatedEditorId = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Enables experience ranking for an itinerary segment (US14 AC01).
+    /// Only the responsible editor can perform this operation (US14 AC08).
+    /// </summary>
+    Task<Result<ItinerarySegmentDetailResponse>> EnableSegmentRankingAsync(
+        Guid itineraryId,
+        Guid segmentId,
+        string authenticatedEditorId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Disables experience ranking for an itinerary segment (US14 AC01).
+    /// Only the responsible editor can perform this operation (US14 AC08).
+    /// </summary>
+    Task<Result<ItinerarySegmentDetailResponse>> DisableSegmentRankingAsync(
+        Guid itineraryId,
+        Guid segmentId,
+        string authenticatedEditorId,
         CancellationToken cancellationToken = default);
 
     /// <summary>

@@ -1,3 +1,4 @@
+
 using Application.Interfaces;
 using Domain.Entities;
 using Domain.States;
@@ -16,7 +17,9 @@ internal sealed class InMemoryExperienceProposalRepository : IExperienceProposal
         _itineraries = itineraries;
     }
 
-    public Task AddAsync(ExperienceProposal proposal, CancellationToken cancellationToken = default)
+    public Task AddAsync(
+        ExperienceProposal proposal,
+        CancellationToken cancellationToken = default)
     {
         Items.Add(proposal);
         return Task.CompletedTask;
@@ -27,7 +30,9 @@ internal sealed class InMemoryExperienceProposalRepository : IExperienceProposal
         Guid proposalId,
         CancellationToken cancellationToken = default)
     {
-        var found = Items.FirstOrDefault(p => p.ItineraryId == itineraryId && p.Id == proposalId);
+        var found = Items.FirstOrDefault(
+            p => p.ItineraryId == itineraryId && p.Id == proposalId);
+
         found?.RestoreState();
         return Task.FromResult(found);
     }
@@ -41,7 +46,9 @@ internal sealed class InMemoryExperienceProposalRepository : IExperienceProposal
             .OrderBy(p => p.CreatedAtUtc)
             .ThenBy(p => p.Id)
             .ToList();
+
         list.ForEach(p => p.RestoreState());
+
         return Task.FromResult<IReadOnlyList<ExperienceProposal>>(list);
     }
 
@@ -51,10 +58,13 @@ internal sealed class InMemoryExperienceProposalRepository : IExperienceProposal
         CancellationToken cancellationToken = default)
     {
         var distinct = proposalIds.Distinct().ToHashSet();
+
         var list = Items
             .Where(p => p.ItineraryId == itineraryId && distinct.Contains(p.Id))
             .ToList();
+
         list.ForEach(p => p.RestoreState());
+
         return Task.FromResult<IReadOnlyList<ExperienceProposal>>(list);
     }
 
@@ -62,9 +72,12 @@ internal sealed class InMemoryExperienceProposalRepository : IExperienceProposal
         Guid itineraryId,
         CancellationToken cancellationToken = default)
     {
-        if (!_itineraries.Items.Any(i => i.Id == itineraryId && i.ParticipationState.CanAcceptProposals))
+        if (!_itineraries.Items.Any(
+            i => i.Id == itineraryId && i.ParticipationState.CanAcceptProposals))
         {
-            Items.RemoveAll(p => p.ItineraryId == itineraryId && p.CreatedAtUtc == DateTime.MinValue);
+            Items.RemoveAll(
+                p => p.ItineraryId == itineraryId && p.CreatedAtUtc == DateTime.MinValue);
+
             return false;
         }
 
@@ -72,10 +85,10 @@ internal sealed class InMemoryExperienceProposalRepository : IExperienceProposal
         return true;
     }
 
-    public Task SaveChangesAsync(CancellationToken cancellationToken = default)
+    public Task SaveChangesAsync(
+        CancellationToken cancellationToken = default)
     {
         SaveCount++;
         return Task.CompletedTask;
     }
 }
-
