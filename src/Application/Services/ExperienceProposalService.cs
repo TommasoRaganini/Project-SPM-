@@ -183,7 +183,7 @@ public class ExperienceProposalService : IExperienceProposalService
         if (proposal == null)
             return Result<ExperienceProposalResponse>.NotFound("Proposal not found.");
 
-        var approveResult = proposal.Approve();
+        var approveResult = proposal.Approve(_clock.GetUtcNow().UtcDateTime);
         if (approveResult.IsFailure)
             return Result<ExperienceProposalResponse>.Failure(approveResult.ErrorType, approveResult.Errors);
 

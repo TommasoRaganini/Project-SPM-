@@ -1,0 +1,19 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposalId}}/ratings"
+method: POST
+headers:
+  X-Session-Id: "{{session1Id}}"
+  Content-Type: "application/json"
+body:
+  type: text
+  content: |-
+    {
+      "score": 3.5,
+      "comment": "Decimal"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 400 Bad Request", () => pm.response.to.have.status(400));
+    language: text/javascript
+order: 11000

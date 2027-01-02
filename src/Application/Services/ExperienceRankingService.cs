@@ -1,7 +1,7 @@
-﻿
-using Application.DTOs.Responses;
+﻿using Application.DTOs.Responses;
 using Application.Interfaces;
 using Domain.Common;
+using Domain.Entities;
 
 namespace Application.Services;
 
@@ -25,12 +25,6 @@ public class ExperienceRankingService : IExperienceRankingService
         _ratingRepository = ratingRepository;
     }
 
-    /// <summary>
-    /// Calculates the ranking of approved experiences belonging to a segment.
-    /// US14 AC02: higher average scores come first.
-    /// US14 AC03: ties are resolved by rating count, approval date and title.
-    /// US14 AC04: experiences without ratings are placed at the bottom.
-    /// </summary>
     public async Task<Result<IReadOnlyList<ExperienceRankingItemResponse>>> GetSegmentRankingAsync(
         Guid itineraryId,
         Guid segmentId,
@@ -82,44 +76,49 @@ public class ExperienceRankingService : IExperienceRankingService
                 proposal.State.IsSelectableByTourist)
             .ToList();
 
-        var rankingItems = new List<ExperienceRankingItemResponse>();
+        var summaries = await _ratingRepository.GetSummariesByProposalIdsAsync(
+            approvedProposals.Select(p => p.Id).ToList(),
+            cancellationToken);
 
-        foreach (var proposal in approvedProposals)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
+        return Result<IReadOnlyList<ExperienceRankingItemResponse>>.Success(
+            RankProposalsCore(approvedProposals, summaries));
+    }
 
-            var ratings = await _ratingRepository.GetByExperienceProposalAsync(
-                proposal.Id,
-                cancellationToken);
+    public IReadOnlyList<ExperienceRankingItemResponse> RankProposals(
+        IReadOnlyList<ExperienceProposal> approvedProposals,
+        IReadOnlyDictionary<Guid, ExperienceRatingSummaryResponse> summaries) =>
+        RankProposalsCore(approvedProposals, summaries);
 
-            decimal? averageScore = ratings.Count == 0
-                ? null
-                : Math.Round(
-                    (decimal)ratings.Average(rating => rating.Score),
-                    1,
-                    MidpointRounding.AwayFromZero);
+    internal static IReadOnlyList<ExperienceRankingItemResponse> RankProposalsCore(
+        IReadOnlyList<ExperienceProposal> approvedProposals,
+        IReadOnlyDictionary<Guid, ExperienceRatingSummaryResponse> summaries)
+    {
+        if (approvedProposals.Count == 0)
+            return Array.Empty<ExperienceRankingItemResponse>();
 
-            rankingItems.Add(new ExperienceRankingItemResponse(
-                Position: 0,
-                ExperienceProposalId: proposal.Id,
-                Title: proposal.Title,
-                AverageScore: averageScore,
-                RatingCount: ratings.Count));
-        }
+        var proposalsById = approvedProposals.ToDictionary(proposal => proposal.Id);
 
-        var orderedItems = rankingItems
+        var rankingItems = approvedProposals
+            .Select(proposal =>
+            {
+                summaries.TryGetValue(proposal.Id, out var summary);
+                return new ExperienceRankingItemResponse(
+                    Position: 0,
+                    ExperienceProposalId: proposal.Id,
+                    Title: proposal.Title,
+                    AverageScore: summary?.AverageScore,
+                    RatingCount: summary?.RatingCount ?? 0);
+            })
+            .ToList();
+
+        return rankingItems
             .OrderBy(item => !item.AverageScore.HasValue)
             .ThenByDescending(item => item.AverageScore)
             .ThenByDescending(item => item.RatingCount)
-            .ThenBy(item =>
-                approvedProposals
-                    .First(proposal => proposal.Id == item.ExperienceProposalId)
-                    .ApprovedAtUtc ?? DateTime.MaxValue)
+            .ThenBy(item => proposalsById[item.ExperienceProposalId].ApprovedAtUtc ?? DateTime.MaxValue)
             .ThenBy(item => item.Title, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(item => item.ExperienceProposalId)
             .Select((item, index) => item with { Position = index + 1 })
             .ToList();
-
-        return Result<IReadOnlyList<ExperienceRankingItemResponse>>.Success(
-            orderedItems);
     }
 }

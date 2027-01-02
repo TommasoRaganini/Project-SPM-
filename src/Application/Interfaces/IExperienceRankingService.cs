@@ -1,5 +1,6 @@
 ﻿using Application.DTOs.Responses;
 using Domain.Common;
+using Domain.Entities;
 
 namespace Application.Interfaces;
 
@@ -19,4 +20,11 @@ public interface IExperienceRankingService
         Guid itineraryId,
         Guid segmentId,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Orders already-loaded approved proposals using pre-aggregated rating summaries.
+    /// </summary>
+    IReadOnlyList<ExperienceRankingItemResponse> RankProposals(
+        IReadOnlyList<ExperienceProposal> approvedProposals,
+        IReadOnlyDictionary<Guid, ExperienceRatingSummaryResponse> summaries);
 }

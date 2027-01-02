@@ -1,0 +1,21 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/{{itineraryId}}/stops"
+method: POST
+headers:
+  X-Editor-Id: "{{editorId}}"
+  Content-Type: "application/json"
+body:
+  type: text
+  content: |-
+    {
+      "name": "Piazza del Popolo",
+      "description": "Start stop.",
+      "latitude": 43.1604,
+      "longitude": 13.7183
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 201 Created", () => pm.response.to.have.status(201));
+    language: text/javascript
+order: 2000

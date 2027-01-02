@@ -1,0 +1,19 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/public-catalog/{{itineraryId}}"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("200 OK", () => pm.response.to.have.status(200));
+      const exps = pm.response.json().experiences;
+      pm.test("US21 order preserved and position is null", () => {
+        pm.expect(exps.map(e => e.id)).to.eql([
+          pm.collectionVariables.get("lowId"),
+          pm.collectionVariables.get("tieFewerId"),
+          pm.collectionVariables.get("tieMoreId"),
+          pm.collectionVariables.get("unratedId")
+        ]);
+        exps.forEach(e => pm.expect(e.position).to.eql(null));
+      });
+    language: text/javascript
+order: 18000

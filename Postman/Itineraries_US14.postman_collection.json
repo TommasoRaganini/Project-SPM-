@@ -1,0 +1,339 @@
+{
+  "info": {
+    "name": "Project-SPM - US14 Experience Ranking",
+    "description": "End-to-end Postman collection for US14 (AC01-AC08): enable/disable segment ranking, authorization, tie-breakers, unrated placement, dynamic recalculation after withdraw, and default US21 order.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5207" },
+    { "key": "editorId", "value": "editor-us14" },
+    { "key": "otherEditorId", "value": "other-editor-us14" },
+    { "key": "operatorId", "value": "operator-us14" },
+    { "key": "itineraryId", "value": "" },
+    { "key": "segment1Id", "value": "" },
+    { "key": "lowId", "value": "" },
+    { "key": "tieFewerId", "value": "" },
+    { "key": "tieMoreId", "value": "" },
+    { "key": "unratedId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Create Draft Itinerary (Setup)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Editor-Id", "value": "{{editorId}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/itineraries",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"US14 Ranking Trail\",\n  \"theme\": \"Culture\",\n  \"description\": \"Route for testing US14 experience ranking.\",\n  \"geographicalArea\": \"Umbria, Italy\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 201 Created\", () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set(\"itineraryId\", pm.response.json().id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Add Stop 1 (Setup)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Editor-Id", "value": "{{editorId}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/stops",
+        "body": { "mode": "raw", "raw": "{\n  \"name\": \"Stop A\",\n  \"description\": \"Start stop.\",\n  \"latitude\": 43.11,\n  \"longitude\": 12.39\n}" }
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"Status is 201 Created\", () => pm.response.to.have.status(201));"] } } ]
+    },
+    {
+      "name": "3. Add Stop 2 (Setup)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Editor-Id", "value": "{{editorId}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/stops",
+        "body": { "mode": "raw", "raw": "{\n  \"name\": \"Stop B\",\n  \"description\": \"End stop.\",\n  \"latitude\": 43.12,\n  \"longitude\": 12.40\n}" }
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"Status is 201 Created\", () => pm.response.to.have.status(201));"] } } ]
+    },
+    {
+      "name": "4. Publish Itinerary (Setup)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "X-Editor-Id", "value": "{{editorId}}" }],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/publish"
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"Status is 200 OK\", () => pm.response.to.have.status(200));"] } } ]
+    },
+    {
+      "name": "5. Open Participation & Check Default Disabled (AC01)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "X-Editor-Id", "value": "{{editorId}}" }],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/participation/open"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200 OK\", () => pm.response.to.have.status(200));",
+              "const seg = pm.response.json().segments[0];",
+              "pm.collectionVariables.set(\"segment1Id\", seg.id);",
+              "pm.test(\"Ranking disabled by default\", () => pm.expect(seg.isRankingEnabled).to.eql(false));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Submit Low Score Experience",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "X-Operator-Id", "value": "{{operatorId}}" }, { "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/segments/{{segment1Id}}/proposals",
+        "body": { "mode": "raw", "raw": "{\n  \"title\": \"Low Score Exp\",\n  \"description\": \"Desc\",\n  \"latitude\": 43.11,\n  \"longitude\": 12.39,\n  \"pricingType\": \"Free\"\n}" }
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"201\", () => pm.response.to.have.status(201)); pm.collectionVariables.set(\"lowId\", pm.response.json().id);"] } } ]
+    },
+    {
+      "name": "7. Approve Low Score Experience",
+      "request": { "method": "POST", "header": [{ "key": "X-Editor-Id", "value": "{{editorId}}" }], "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{lowId}}/approve" },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"200\", () => pm.response.to.have.status(200));"] } } ]
+    },
+    {
+      "name": "8. Submit Tie Fewer Experience",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "X-Operator-Id", "value": "{{operatorId}}" }, { "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/segments/{{segment1Id}}/proposals",
+        "body": { "mode": "raw", "raw": "{\n  \"title\": \"Tie Fewer Exp\",\n  \"description\": \"Desc\",\n  \"latitude\": 43.11,\n  \"longitude\": 12.39,\n  \"pricingType\": \"Free\"\n}" }
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"201\", () => pm.response.to.have.status(201)); pm.collectionVariables.set(\"tieFewerId\", pm.response.json().id);"] } } ]
+    },
+    {
+      "name": "9. Approve Tie Fewer Experience",
+      "request": { "method": "POST", "header": [{ "key": "X-Editor-Id", "value": "{{editorId}}" }], "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{tieFewerId}}/approve" },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"200\", () => pm.response.to.have.status(200));"] } } ]
+    },
+    {
+      "name": "10. Submit Tie More Experience",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "X-Operator-Id", "value": "{{operatorId}}" }, { "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/segments/{{segment1Id}}/proposals",
+        "body": { "mode": "raw", "raw": "{\n  \"title\": \"Tie More Exp\",\n  \"description\": \"Desc\",\n  \"latitude\": 43.11,\n  \"longitude\": 12.39,\n  \"pricingType\": \"Free\"\n}" }
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"201\", () => pm.response.to.have.status(201)); pm.collectionVariables.set(\"tieMoreId\", pm.response.json().id);"] } } ]
+    },
+    {
+      "name": "11. Approve Tie More Experience",
+      "request": { "method": "POST", "header": [{ "key": "X-Editor-Id", "value": "{{editorId}}" }], "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{tieMoreId}}/approve" },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"200\", () => pm.response.to.have.status(200));"] } } ]
+    },
+    {
+      "name": "12. Submit Unrated Experience",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "X-Operator-Id", "value": "{{operatorId}}" }, { "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/segments/{{segment1Id}}/proposals",
+        "body": { "mode": "raw", "raw": "{\n  \"title\": \"Unrated Exp\",\n  \"description\": \"Desc\",\n  \"latitude\": 43.11,\n  \"longitude\": 12.39,\n  \"pricingType\": \"Free\"\n}" }
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"201\", () => pm.response.to.have.status(201)); pm.collectionVariables.set(\"unratedId\", pm.response.json().id);"] } } ]
+    },
+    {
+      "name": "13. Approve Unrated Experience",
+      "request": { "method": "POST", "header": [{ "key": "X-Editor-Id", "value": "{{editorId}}" }], "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{unratedId}}/approve" },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"200\", () => pm.response.to.have.status(200));"] } } ]
+    },
+    {
+      "name": "14. Rate Low Score (2)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "X-Session-Id", "value": "11111111-1111-4111-8111-111111111111" }, { "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{lowId}}/ratings",
+        "body": { "mode": "raw", "raw": "{\n  \"score\": 2\n}" }
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"200\", () => pm.response.to.have.status(200));"] } } ]
+    },
+    {
+      "name": "15. Rate Tie Fewer (4)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "X-Session-Id", "value": "22222222-2222-4222-8222-222222222222" }, { "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{tieFewerId}}/ratings",
+        "body": { "mode": "raw", "raw": "{\n  \"score\": 4\n}" }
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"200\", () => pm.response.to.have.status(200));"] } } ]
+    },
+    {
+      "name": "16. Rate Tie More #1 (4)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "X-Session-Id", "value": "33333333-3333-4333-8333-333333333333" }, { "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{tieMoreId}}/ratings",
+        "body": { "mode": "raw", "raw": "{\n  \"score\": 4\n}" }
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"200\", () => pm.response.to.have.status(200));"] } } ]
+    },
+    {
+      "name": "17. Rate Tie More #2 (4)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "X-Session-Id", "value": "44444444-4444-4444-8444-444444444444" }, { "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{tieMoreId}}/ratings",
+        "body": { "mode": "raw", "raw": "{\n  \"score\": 4\n}" }
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"200\", () => pm.response.to.have.status(200));"] } } ]
+    },
+    {
+      "name": "18. Public Catalog with Ranking Disabled (AC06, AC07)",
+      "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/itineraries/public-catalog/{{itineraryId}}" },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+              "const exps = pm.response.json().experiences;",
+              "pm.test(\"US21 order preserved and position is null\", () => {",
+              "  pm.expect(exps.map(e => e.id)).to.eql([",
+              "    pm.collectionVariables.get(\"lowId\"),",
+              "    pm.collectionVariables.get(\"tieFewerId\"),",
+              "    pm.collectionVariables.get(\"tieMoreId\"),",
+              "    pm.collectionVariables.get(\"unratedId\")",
+              "  ]);",
+              "  exps.forEach(e => pm.expect(e.position).to.eql(null));",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "19. Reject Enable Ranking by Unauthorized Editor (AC08)",
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "X-Editor-Id", "value": "{{otherEditorId}}" }],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/segments/{{segment1Id}}/ranking/enable"
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"403 Forbidden\", () => pm.response.to.have.status(403));"] } } ]
+    },
+    {
+      "name": "20. Enable Segment Ranking (AC01)",
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "X-Editor-Id", "value": "{{editorId}}" }],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/segments/{{segment1Id}}/ranking/enable"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Ranking enabled\", () => pm.expect(pm.response.json().isRankingEnabled).to.eql(true));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "21. Public Catalog with Ranking Enabled (AC02-AC04, AC06)",
+      "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/itineraries/public-catalog/{{itineraryId}}" },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+              "const exps = pm.response.json().experiences;",
+              "pm.test(\"Ranked order with tie-break and unrated last\", () => {",
+              "  pm.expect(exps.map(e => e.id)).to.eql([",
+              "    pm.collectionVariables.get(\"tieMoreId\"),",
+              "    pm.collectionVariables.get(\"tieFewerId\"),",
+              "    pm.collectionVariables.get(\"lowId\"),",
+              "    pm.collectionVariables.get(\"unratedId\")",
+              "  ]);",
+              "  pm.expect(exps.map(e => e.position)).to.eql([1, 2, 3, 4]);",
+              "  pm.expect(exps[3].averageScore).to.eql(null);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "22. Withdraw Top Experience (AC05)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "X-Operator-Id", "value": "{{operatorId}}" }],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{tieMoreId}}/withdraw"
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"200 OK\", () => pm.response.to.have.status(200));"] } } ]
+    },
+    {
+      "name": "23. Verify Dynamic Recalculation After Withdraw (AC05)",
+      "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/itineraries/public-catalog/{{itineraryId}}" },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+              "const exps = pm.response.json().experiences;",
+              "pm.test(\"Withdrawn removed and positions shifted\", () => {",
+              "  pm.expect(exps.map(e => e.id)).to.eql([",
+              "    pm.collectionVariables.get(\"tieFewerId\"),",
+              "    pm.collectionVariables.get(\"lowId\"),",
+              "    pm.collectionVariables.get(\"unratedId\")",
+              "  ]);",
+              "  pm.expect(exps.map(e => e.position)).to.eql([1, 2, 3]);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "24. Disable Segment Ranking (AC01, AC07)",
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "X-Editor-Id", "value": "{{editorId}}" }],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/segments/{{segment1Id}}/ranking/disable"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Ranking disabled\", () => pm.expect(pm.response.json().isRankingEnabled).to.eql(false));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
+

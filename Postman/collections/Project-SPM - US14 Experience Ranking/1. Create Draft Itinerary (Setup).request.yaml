@@ -1,0 +1,22 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries"
+method: POST
+headers:
+  X-Editor-Id: "{{editorId}}"
+  Content-Type: "application/json"
+body:
+  type: text
+  content: |-
+    {
+      "title": "US14 Ranking Trail",
+      "theme": "Culture",
+      "description": "Route for testing US14 experience ranking.",
+      "geographicalArea": "Umbria, Italy"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 201 Created", () => pm.response.to.have.status(201));
+      pm.collectionVariables.set("itineraryId", pm.response.json().id);
+    language: text/javascript
+order: 1000

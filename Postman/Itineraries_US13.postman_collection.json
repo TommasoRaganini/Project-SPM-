@@ -1,0 +1,431 @@
+{
+  "info": {
+    "name": "Project-SPM - US13 Experience Ratings",
+    "description": "End-to-end Postman collection for US13 (AC01-AC08): anonymous ratings, validation, session updates, comment moderation, IDOR protection, rating summary and deletion.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5207" },
+    { "key": "editorId", "value": "editor-us13" },
+    { "key": "otherEditorId", "value": "other-editor-us13" },
+    { "key": "operatorId", "value": "operator-us13" },
+    { "key": "session1Id", "value": "11111111-1111-4111-8111-111111111111" },
+    { "key": "session2Id", "value": "22222222-2222-4222-8222-222222222222" },
+    { "key": "unknownSessionId", "value": "99999999-9999-4999-8999-999999999999" },
+    { "key": "itineraryId", "value": "" },
+    { "key": "segment1Id", "value": "" },
+    { "key": "proposalId", "value": "" },
+    { "key": "rating1Id", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Create Draft Itinerary (Setup)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Editor-Id", "value": "{{editorId}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/itineraries",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"US13 Ratings Trail\",\n  \"theme\": \"Culture\",\n  \"description\": \"Route for testing US13 anonymous experience ratings.\",\n  \"geographicalArea\": \"Marche, Italy\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 201 Created\", () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set(\"itineraryId\", pm.response.json().id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Add Stop 1 (Setup)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Editor-Id", "value": "{{editorId}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/stops",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Piazza del Popolo\",\n  \"description\": \"Start stop.\",\n  \"latitude\": 43.1604,\n  \"longitude\": 13.7183\n}"
+        }
+      },
+      "event": [
+        { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"Status is 201 Created\", () => pm.response.to.have.status(201));"] } }
+      ]
+    },
+    {
+      "name": "3. Add Stop 2 (Setup)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Editor-Id", "value": "{{editorId}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/stops",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Duomo\",\n  \"description\": \"End stop.\",\n  \"latitude\": 43.1645,\n  \"longitude\": 13.7221\n}"
+        }
+      },
+      "event": [
+        { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"Status is 201 Created\", () => pm.response.to.have.status(201));"] } }
+      ]
+    },
+    {
+      "name": "4. Publish Itinerary (Setup)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "X-Editor-Id", "value": "{{editorId}}" }],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/publish"
+      },
+      "event": [
+        { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"Status is 200 OK\", () => pm.response.to.have.status(200));"] } }
+      ]
+    },
+    {
+      "name": "5. Open Participation (Setup)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "X-Editor-Id", "value": "{{editorId}}" }],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/participation/open"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200 OK\", () => pm.response.to.have.status(200));",
+              "pm.collectionVariables.set(\"segment1Id\", pm.response.json().segments[0].id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Submit Proposal (PendingApproval)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Operator-Id", "value": "{{operatorId}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/segments/{{segment1Id}}/proposals",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Historic Center Walk\",\n  \"description\": \"Guided cultural walk.\",\n  \"latitude\": 43.162,\n  \"longitude\": 13.720,\n  \"pricingType\": \"Free\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 201 Created\", () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set(\"proposalId\", pm.response.json().id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Reject Rating on Pending Proposal (AC02)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Session-Id", "value": "{{session1Id}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposalId}}/ratings",
+        "body": { "mode": "raw", "raw": "{\n  \"score\": 5,\n  \"comment\": \"Too early to rate\"\n}" }
+      },
+      "event": [
+        { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"Status is 400 Bad Request\", () => pm.response.to.have.status(400));"] } }
+      ]
+    },
+    {
+      "name": "8. Approve Proposal (Setup)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "X-Editor-Id", "value": "{{editorId}}" }],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposalId}}/approve"
+      },
+      "event": [
+        { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"Status is 200 OK\", () => pm.response.to.have.status(200));"] } }
+      ]
+    },
+    {
+      "name": "9. Get Empty Rating Summary (AC06)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposalId}}/ratings/summary"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200 OK\", () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test(\"Average is null and count is 0\", () => { pm.expect(body.averageScore).to.eql(null); pm.expect(body.ratingCount).to.eql(0); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10. Reject Out-of-Range Score (AC02)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Session-Id", "value": "{{session1Id}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposalId}}/ratings",
+        "body": { "mode": "raw", "raw": "{\n  \"score\": 6,\n  \"comment\": \"Invalid\"\n}" }
+      },
+      "event": [
+        { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"Status is 400 Bad Request\", () => pm.response.to.have.status(400));"] } }
+      ]
+    },
+    {
+      "name": "11. Reject Non-Integer Score (AC02)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Session-Id", "value": "{{session1Id}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposalId}}/ratings",
+        "body": { "mode": "raw", "raw": "{\n  \"score\": 3.5,\n  \"comment\": \"Decimal\"\n}" }
+      },
+      "event": [
+        { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"Status is 400 Bad Request\", () => pm.response.to.have.status(400));"] } }
+      ]
+    },
+    {
+      "name": "12. Reject Comment Over 500 Chars (AC03)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Session-Id", "value": "{{session1Id}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposalId}}/ratings",
+        "body": { "mode": "raw", "raw": "{\"score\": 4, \"comment\": \"{{longComment}}\"}" }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": { "type": "text/javascript", "exec": ["pm.collectionVariables.set(\"longComment\", \"A\".repeat(501));"] }
+        },
+        { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"Status is 400 Bad Request\", () => pm.response.to.have.status(400));"] } }
+      ]
+    },
+    {
+      "name": "13. Submit Rating Session 1 (AC01, AC08)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Session-Id", "value": "{{session1Id}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposalId}}/ratings",
+        "body": { "mode": "raw", "raw": "{\n  \"score\": 3,\n  \"comment\": \"Good walk\"\n}" }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200 OK\", () => pm.response.to.have.status(200));",
+              "pm.collectionVariables.set(\"rating1Id\", pm.response.json().id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "14. Update Rating Session 1 (AC04)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Session-Id", "value": "{{session1Id}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposalId}}/ratings",
+        "body": { "mode": "raw", "raw": "{\n  \"score\": 5,\n  \"comment\": \"Inappropriate updated comment\"\n}" }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200 OK\", () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test(\"Same rating updated\", () => pm.expect(body.id).to.eql(pm.collectionVariables.get(\"rating1Id\")));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "15. Submit Rating Session 2 (AC04, AC08)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Session-Id", "value": "{{session2Id}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposalId}}/ratings",
+        "body": { "mode": "raw", "raw": "{\n  \"score\": 4\n}" }
+      },
+      "event": [
+        { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"Status is 200 OK\", () => pm.response.to.have.status(200));"] } }
+      ]
+    },
+    {
+      "name": "16. Reject Hide Comment by Unauthorized Editor (AC07)",
+      "request": {
+        "method": "PUT",
+        "header": [
+          { "key": "X-Editor-Id", "value": "{{otherEditorId}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposalId}}/ratings/{{rating1Id}}/hide-comment",
+        "body": { "mode": "raw", "raw": "{\n  \"reason\": \"Unauthorized moderation\"\n}" }
+      },
+      "event": [
+        { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"Status is 403 Forbidden\", () => pm.response.to.have.status(403));"] } }
+      ]
+    },
+    {
+      "name": "17. Hide Comment as Responsible Editor (AC07)",
+      "request": {
+        "method": "PUT",
+        "header": [
+          { "key": "X-Editor-Id", "value": "{{editorId}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposalId}}/ratings/{{rating1Id}}/hide-comment",
+        "body": { "mode": "raw", "raw": "{\n  \"reason\": \"Offensive language\"\n}" }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200 OK\", () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test(\"Comment hidden, score kept\", () => { pm.expect(body.isCommentHidden).to.eql(true); pm.expect(body.comment).to.eql(null); pm.expect(body.score).to.eql(5); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "18. List Ratings (Hidden Comment Masked, AC07)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposalId}}/ratings"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200 OK\", () => pm.response.to.have.status(200));",
+              "const items = pm.response.json();",
+              "pm.test(\"Two ratings returned\", () => pm.expect(items.length).to.eql(2));",
+              "const r1 = items.find(x => x.id === pm.collectionVariables.get(\"rating1Id\"));",
+              "pm.test(\"Moderated comment is null\", () => { pm.expect(r1.isCommentHidden).to.eql(true); pm.expect(r1.comment).to.eql(null); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "19. Summary Includes Hidden Comment Score (AC06, AC07)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposalId}}/ratings/summary"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200 OK\", () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test(\"Average is 4.5 and count is 2\", () => { pm.expect(body.averageScore).to.eql(4.5); pm.expect(body.ratingCount).to.eql(2); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "20. Reject Delete Unknown Session (AC05)",
+      "request": {
+        "method": "DELETE",
+        "header": [{ "key": "X-Session-Id", "value": "{{unknownSessionId}}" }],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposalId}}/ratings"
+      },
+      "event": [
+        { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"Status is 404 Not Found\", () => pm.response.to.have.status(404));"] } }
+      ]
+    },
+    {
+      "name": "21. Delete Own Rating Session 1 (AC05)",
+      "request": {
+        "method": "DELETE",
+        "header": [{ "key": "X-Session-Id", "value": "{{session1Id}}" }],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposalId}}/ratings"
+      },
+      "event": [
+        { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test(\"Status is 204 No Content\", () => pm.response.to.have.status(204));"] } }
+      ]
+    },
+    {
+      "name": "22. Verify Updated Summary After Delete (AC06)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposalId}}/ratings/summary"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200 OK\", () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test(\"Average is 4.0 and count is 1\", () => { pm.expect(body.averageScore).to.eql(4); pm.expect(body.ratingCount).to.eql(1); });"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
+

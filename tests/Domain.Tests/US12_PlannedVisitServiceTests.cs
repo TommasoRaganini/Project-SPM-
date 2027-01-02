@@ -19,59 +19,6 @@ public class US12_PlannedVisitServiceTests
             new(2030, 1, 1, 12, 0, 0, TimeSpan.Zero);
     }
 
-    // These tests do not exercise rating operations.
-    private sealed class TestRatingService : IExperienceRatingService
-    {
-        public Task<Result<ExperienceRatingResponse>> CreateOrUpdateRatingAsync(
-            Guid itineraryId,
-            Guid experienceProposalId,
-            Guid sessionId,
-            CreateExperienceRatingRequest request,
-            CancellationToken cancellationToken = default)
-            => throw new NotSupportedException();
-
-        public Task<Result<bool>> DeleteRatingAsync(
-            Guid experienceProposalId,
-            Guid sessionId,
-            CancellationToken cancellationToken = default)
-            => throw new NotSupportedException();
-
-        public Task<Result<ExperienceRatingSummaryResponse>> GetRatingSummaryAsync(
-            Guid experienceProposalId,
-            CancellationToken cancellationToken = default)
-        {
-            return Task.FromResult(
-                Result<ExperienceRatingSummaryResponse>.Success(
-                    new ExperienceRatingSummaryResponse(
-                        experienceProposalId,
-                        null,
-                        0)));
-        }
-
-        public Task<Result<ExperienceRatingResponse>> HideCommentAsync(
-            Guid itineraryId,
-            Guid experienceProposalId,
-            Guid ratingId,
-            string authenticatedEditorId,
-            string reason,
-            CancellationToken cancellationToken = default)
-            => throw new NotSupportedException();
-    }
-
-    // These tests use segments with ranking disabled.
-    private sealed class TestRankingService : IExperienceRankingService
-    {
-        public Task<Result<IReadOnlyList<ExperienceRankingItemResponse>>> GetSegmentRankingAsync(
-            Guid itineraryId,
-            Guid segmentId,
-            CancellationToken cancellationToken = default)
-        {
-            return Task.FromResult(
-                Result<IReadOnlyList<ExperienceRankingItemResponse>>.Success(
-                    Array.Empty<ExperienceRankingItemResponse>()));
-        }
-    }
-
     private readonly InMemoryItineraryRepository _repository = new();
     private readonly InMemoryExperienceProposalRepository _proposalRepository;
     private readonly InMemoryExperiencePackageRepository _packageRepository;
@@ -104,8 +51,6 @@ public class US12_PlannedVisitServiceTests
             _repository,
             _proposalRepository,
             _packageRepository,
-            new TestRatingService(),
-            new TestRankingService(),
             new TestClock());
     }
 

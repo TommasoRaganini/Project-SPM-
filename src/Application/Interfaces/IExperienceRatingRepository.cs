@@ -1,4 +1,5 @@
 ﻿
+using Application.DTOs.Responses;
 using Domain.Entities;
 
 namespace Application.Interfaces;
@@ -49,7 +50,15 @@ public interface IExperienceRatingRepository
     /// US13 AC07.
     /// </summary>
     Task<ExperienceRating?> GetByIdAsync(
-    Guid experienceProposalId,
-    Guid ratingId,
-    CancellationToken cancellationToken = default);
+        Guid experienceProposalId,
+        Guid ratingId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Computes rating summaries (average score and count) for multiple proposals in a single query.
+    /// US13 AC06; US14 AC02, AC06.
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, ExperienceRatingSummaryResponse>> GetSummariesByProposalIdsAsync(
+        IReadOnlyCollection<Guid> experienceProposalIds,
+        CancellationToken cancellationToken = default);
 }

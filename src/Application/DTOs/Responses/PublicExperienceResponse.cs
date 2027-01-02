@@ -20,20 +20,20 @@ public record PublicExperienceResponse(
     int? DurationMinutes,
     int? CancellationDeadlineHours,
     IReadOnlyList<ExperienceTimeSlotResponse> TimeSlots,
-    int Position,
-    decimal? AverageScore,
-    int RatingCount)
+    int? Position = null,
+    decimal? AverageScore = null,
+    int RatingCount = 0)
 {
     /// <summary>
     /// Maps an experience proposal to its public response.
-    /// US14 AC06: includes its position, average score and rating count,
-    /// whether ranking is enabled or disabled for the segment.
+    /// US14 AC06: includes its position (null when ranking is disabled),
+    /// average score and rating count.
     /// </summary>
     public static PublicExperienceResponse FromEntity(
         ExperienceProposal proposal,
-        int position,
-        decimal? averageScore,
-        int ratingCount) => new(
+        int? position = null,
+        decimal? averageScore = null,
+        int ratingCount = 0) => new(
             proposal.Id,
             proposal.SegmentId,
             proposal.Title,

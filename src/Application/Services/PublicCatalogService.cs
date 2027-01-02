@@ -1,4 +1,3 @@
-
 using Application.DTOs.Requests;
 using Application.DTOs.Responses;
 using Application.Interfaces;
@@ -14,38 +13,37 @@ public class PublicCatalogService : IPublicCatalogService
     private readonly IItineraryRepository _itineraryRepository;
     private readonly IExperienceProposalRepository _proposalRepository;
     private readonly IExperiencePackageRepository _packageRepository;
-    private readonly IExperienceRatingService? _ratingService;
+    private readonly IExperienceRatingRepository? _ratingRepository;
     private readonly IExperienceRankingService? _rankingService;
     private readonly TimeProvider _clock;
 
-    // Constructor used by existing tests that do not require ranking.
-    public PublicCatalogService(
-        IItineraryRepository itineraryRepository,
-        IExperienceProposalRepository proposalRepository,
-        IExperiencePackageRepository packageRepository)
-        : this(
-            itineraryRepository,
-            proposalRepository,
-            packageRepository,
-            null,
-            null,
-            null)
-    {
-    }
-
-    // Full constructor used by Dependency Injection.
     public PublicCatalogService(
         IItineraryRepository itineraryRepository,
         IExperienceProposalRepository proposalRepository,
         IExperiencePackageRepository packageRepository,
-        IExperienceRatingService? ratingService,
-        IExperienceRankingService? rankingService,
+        TimeProvider clock)
+        : this(
+            itineraryRepository,
+            proposalRepository,
+            packageRepository,
+            ratingRepository: null,
+            rankingService: null,
+            clock: clock)
+    {
+    }
+
+    public PublicCatalogService(
+        IItineraryRepository itineraryRepository,
+        IExperienceProposalRepository proposalRepository,
+        IExperiencePackageRepository packageRepository,
+        IExperienceRatingRepository? ratingRepository = null,
+        IExperienceRankingService? rankingService = null,
         TimeProvider? clock = null)
     {
         _itineraryRepository = itineraryRepository;
         _proposalRepository = proposalRepository;
         _packageRepository = packageRepository;
-        _ratingService = ratingService;
+        _ratingRepository = ratingRepository;
         _rankingService = rankingService;
         _clock = clock ?? TimeProvider.System;
     }
@@ -66,7 +64,7 @@ public class PublicCatalogService : IPublicCatalogService
     /// <summary>
     /// Retrieves a published itinerary with its ordered stops and selectable experiences.
     /// US14 AC05: only currently selectable experiences are returned.
-    /// US14 AC06: each experience includes its position and rating summary.
+    /// US14 AC06: each experience includes its position (when ranking is enabled) and rating summary.
     /// US14 AC07: the original repository order is preserved when ranking is disabled.
     /// </summary>
     public async Task<Result<PublicItineraryDetailResponse>> GetPublishedItineraryByIdAsync(
@@ -81,106 +79,76 @@ public class PublicCatalogService : IPublicCatalogService
         if (itinerary.Status != ItineraryStatus.Published)
             return Result<PublicItineraryDetailResponse>.NotFound("Itinerary is not published.");
 
-        // US14 AC05: retrieve current proposals on every consultation,
-        // so changes in proposal status are immediately reflected in the catalog.
         var proposals = await _proposalRepository.GetByItineraryAsync(id, cancellationToken);
         var packages = await _packageRepository.GetByItineraryAsync(id, cancellationToken);
 
-        // US14 AC05: only proposals currently selectable by tourists are displayed.
-        // Pending approval and withdrawn proposals are therefore excluded.
         var selectableProposals = proposals
             .Where(proposal => proposal.State.IsSelectableByTourist)
             .ToList();
 
-        var experiences = new List<PublicExperienceResponse>();
-
-        // Ranking is managed independently for each segment.
-        foreach (var segmentGroup in selectableProposals.GroupBy(proposal => proposal.SegmentId))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            var segment = itinerary.GetSegmentById(segmentGroup.Key);
-
-            if (segment == null)
-                continue;
-
-            if (segment.IsRankingEnabled)
-            {
-                // US14 AC02, AC03, AC04: use the ranking service
-                // to apply the score, rating-count, approval-date and title criteria.
-                if (_rankingService == null)
-                {
-                    throw new InvalidOperationException(
-                        "Experience ranking service is not configured.");
-                }
-
-                var rankingResult = await _rankingService.GetSegmentRankingAsync(
-                    id,
-                    segment.Id,
+        IReadOnlyDictionary<Guid, ExperienceRatingSummaryResponse> summaries =
+            _ratingRepository == null || selectableProposals.Count == 0
+                ? new Dictionary<Guid, ExperienceRatingSummaryResponse>()
+                : await _ratingRepository.GetSummariesByProposalIdsAsync(
+                    selectableProposals.Select(p => p.Id).ToList(),
                     cancellationToken);
 
-                if (rankingResult.IsFailure)
-                {
-                    return Result<PublicItineraryDetailResponse>.Failure(
-                        rankingResult.ErrorType,
-                        rankingResult.Errors);
-                }
+        var experiences = new List<PublicExperienceResponse>(selectableProposals.Count);
+        var anyRankingEnabled = itinerary.Segments.Any(s => s.IsRankingEnabled);
 
-                var proposalsById = segmentGroup.ToDictionary(proposal => proposal.Id);
-
-                foreach (var rankingItem in rankingResult.Value!)
-                {
-                    if (!proposalsById.TryGetValue(
-                            rankingItem.ExperienceProposalId,
-                            out var proposal))
-                    {
-                        continue;
-                    }
-
-                    // US14 AC06: return the ranking position,
-                    // average score and total number of ratings for the experience.
-                    experiences.Add(PublicExperienceResponse.FromEntity(
-                        proposal,
-                        rankingItem.Position,
-                        rankingItem.AverageScore,
-                        rankingItem.RatingCount));
-                }
-            }
-            else
+        if (!anyRankingEnabled)
+        {
+            // US14 AC07: preserve exact US21 repository order when ranking is disabled.
+            foreach (var proposal in selectableProposals)
             {
-                // US14 AC07: preserve repository order when ranking is disabled.
-                if (_ratingService == null)
+                summaries.TryGetValue(proposal.Id, out var summary);
+                experiences.Add(PublicExperienceResponse.FromEntity(
+                    proposal,
+                    position: null,
+                    averageScore: summary?.AverageScore,
+                    ratingCount: summary?.RatingCount ?? 0));
+            }
+        }
+        else
+        {
+            var proposalsBySegment = selectableProposals
+                .GroupBy(proposal => proposal.SegmentId)
+                .ToDictionary(group => group.Key, group => (IReadOnlyList<ExperienceProposal>)group.ToList());
+
+            foreach (var segment in itinerary.GetOrderedSegments())
+            {
+                if (!proposalsBySegment.TryGetValue(segment.Id, out var segmentProposals))
+                    continue;
+
+                if (segment.IsRankingEnabled)
                 {
-                    throw new InvalidOperationException(
-                        "Experience rating service is not configured.");
-                }
+                    var ranked = _rankingService != null
+                        ? _rankingService.RankProposals(segmentProposals, summaries)
+                        : ExperienceRankingService.RankProposalsCore(segmentProposals, summaries);
 
-                var position = 1;
+                    var segmentProposalsById = segmentProposals.ToDictionary(p => p.Id);
 
-                foreach (var proposal in segmentGroup)
-                {
-                    var summaryResult = await _ratingService.GetRatingSummaryAsync(
-                        proposal.Id,
-                        cancellationToken);
-
-                    if (summaryResult.IsFailure)
+                    foreach (var rankingItem in ranked)
                     {
-                        return Result<PublicItineraryDetailResponse>.Failure(
-                            summaryResult.ErrorType,
-                            summaryResult.Errors);
+                        var proposal = segmentProposalsById[rankingItem.ExperienceProposalId];
+                        experiences.Add(PublicExperienceResponse.FromEntity(
+                            proposal,
+                            position: rankingItem.Position,
+                            averageScore: rankingItem.AverageScore,
+                            ratingCount: rankingItem.RatingCount));
                     }
-
-                    var summary = summaryResult.Value!;
-
-                    // US14 AC06: include position and rating summary
-                    // even when the segment ranking is disabled.
-                    experiences.Add(PublicExperienceResponse.FromEntity(
-                        proposal,
-                        position,
-                        summary.AverageScore,
-                        summary.RatingCount));
-
-                    position++;
+                }
+                else
+                {
+                    foreach (var proposal in segmentProposals)
+                    {
+                        summaries.TryGetValue(proposal.Id, out var summary);
+                        experiences.Add(PublicExperienceResponse.FromEntity(
+                            proposal,
+                            position: null,
+                            averageScore: summary?.AverageScore,
+                            ratingCount: summary?.RatingCount ?? 0));
+                    }
                 }
             }
         }

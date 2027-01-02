@@ -192,43 +192,44 @@ public class ItineraryService : IItineraryService
     /// Enables experience ranking for a segment.
     /// US14 AC01 and AC08.
     /// </summary>
-    public async Task<Result<ItinerarySegmentResponse>> EnableSegmentRankingAsync(
+    public async Task<Result<ItinerarySegmentDetailResponse>> EnableSegmentRankingAsync(
         Guid itineraryId,
         Guid segmentId,
         string authenticatedEditorId,
         CancellationToken cancellationToken = default)
     {
-        var loaded = await LoadSegmentForRankingAsync(
+        return await SetSegmentRankingAsync(
             itineraryId,
             segmentId,
             authenticatedEditorId,
+            enabled: true,
             cancellationToken);
-
-        if (loaded.IsFailure)
-            return Result<ItinerarySegmentResponse>.Failure(loaded.ErrorType, loaded.Errors);
-
-        var segment = loaded.Value!;
-
-        segment.SetRankingEnabled(true);
-
-        await _repository.SaveChangesAsync(cancellationToken);
-
-        return Result<ItinerarySegmentResponse>.Success(
-            new ItinerarySegmentResponse(
-                segment.FromStopId,
-                segment.ToStopId,
-                segment.IsRankingEnabled));
     }
 
     /// <summary>
     /// Disables experience ranking for a segment.
     /// US14 AC01 and AC08.
     /// </summary>
-    public async Task<Result<ItinerarySegmentResponse>> DisableSegmentRankingAsync(
+    public async Task<Result<ItinerarySegmentDetailResponse>> DisableSegmentRankingAsync(
         Guid itineraryId,
         Guid segmentId,
         string authenticatedEditorId,
         CancellationToken cancellationToken = default)
+    {
+        return await SetSegmentRankingAsync(
+            itineraryId,
+            segmentId,
+            authenticatedEditorId,
+            enabled: false,
+            cancellationToken);
+    }
+
+    private async Task<Result<ItinerarySegmentDetailResponse>> SetSegmentRankingAsync(
+        Guid itineraryId,
+        Guid segmentId,
+        string authenticatedEditorId,
+        bool enabled,
+        CancellationToken cancellationToken)
     {
         var loaded = await LoadSegmentForRankingAsync(
             itineraryId,
@@ -237,19 +238,16 @@ public class ItineraryService : IItineraryService
             cancellationToken);
 
         if (loaded.IsFailure)
-            return Result<ItinerarySegmentResponse>.Failure(loaded.ErrorType, loaded.Errors);
+            return Result<ItinerarySegmentDetailResponse>.Failure(loaded.ErrorType, loaded.Errors);
 
-        var segment = loaded.Value!;
+        var (itinerary, segment) = loaded.Value;
 
-        segment.SetRankingEnabled(false);
+        segment.SetRankingEnabled(enabled);
 
         await _repository.SaveChangesAsync(cancellationToken);
 
-        return Result<ItinerarySegmentResponse>.Success(
-            new ItinerarySegmentResponse(
-                segment.FromStopId,
-                segment.ToStopId,
-                segment.IsRankingEnabled));
+        return Result<ItinerarySegmentDetailResponse>.Success(
+            MapDetailedSegment(itinerary, segment));
     }
 
     public async Task<Result<ItineraryResponse>> PublishItineraryAsync(
@@ -401,35 +399,35 @@ public class ItineraryService : IItineraryService
         return Result<IReadOnlyList<ItineraryResponse>>.Success(mapped);
     }
 
-    private async Task<Result<ItinerarySegment>> LoadSegmentForRankingAsync(
+    private async Task<Result<(Itinerary Itinerary, ItinerarySegment Segment)>> LoadSegmentForRankingAsync(
         Guid itineraryId,
         Guid segmentId,
         string authenticatedEditorId,
         CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(authenticatedEditorId))
-            return Result<ItinerarySegment>.Forbidden(
+            return Result<(Itinerary, ItinerarySegment)>.Forbidden(
                 "Authentication as the responsible editor is required.");
 
-        var itinerary = await _repository.GetByIdWithSegmentsAsync(
+        var itinerary = await _repository.GetByIdAsync(
             itineraryId,
             cancellationToken);
 
         if (itinerary == null)
-            return Result<ItinerarySegment>.NotFound("Itinerary not found.");
+            return Result<(Itinerary, ItinerarySegment)>.NotFound("Itinerary not found.");
 
         if (!IsAuthorizedEditor(itinerary, authenticatedEditorId))
-            return Result<ItinerarySegment>.Forbidden(
+            return Result<(Itinerary, ItinerarySegment)>.Forbidden(
                 "You are not authorized to manage ranking for this itinerary.");
 
         var segment = itinerary.GetOrderedSegments()
             .FirstOrDefault(x => x.Id == segmentId);
 
         if (segment == null)
-            return Result<ItinerarySegment>.NotFound(
+            return Result<(Itinerary, ItinerarySegment)>.NotFound(
                 "Segment not found for this itinerary.");
 
-        return Result<ItinerarySegment>.Success(segment);
+        return Result<(Itinerary, ItinerarySegment)>.Success((itinerary, segment));
     }
 
     private async Task<Result<Itinerary>> LoadForReadAsync(
@@ -476,6 +474,23 @@ public class ItineraryService : IItineraryService
                 itinerary.ResponsibleEditorId,
                 authenticatedEditorId.Trim(),
                 StringComparison.Ordinal);
+    }
+
+    private static ItinerarySegmentDetailResponse MapDetailedSegment(
+        Itinerary itinerary,
+        ItinerarySegment segment)
+    {
+        var stopsById = itinerary.Stops.ToDictionary(s => s.Id, s => s.Name);
+
+        return new ItinerarySegmentDetailResponse(
+            segment.Id,
+            segment.ItineraryId,
+            segment.Position,
+            segment.FromStopId,
+            stopsById.TryGetValue(segment.FromStopId, out var fromName) ? fromName : string.Empty,
+            segment.ToStopId,
+            stopsById.TryGetValue(segment.ToStopId, out var toName) ? toName : string.Empty,
+            segment.IsRankingEnabled);
     }
 
     private static IReadOnlyList<ItinerarySegmentDetailResponse> MapDetailedSegments(

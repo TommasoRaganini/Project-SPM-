@@ -12,6 +12,7 @@ public class ExperienceRating
     public const int MinScore = 1;
     public const int MaxScore = 5;
     public const int MaxCommentLength = 500;
+    public const int MaxModerationReasonLength = 500;
 
     public Guid Id { get; private set; }
     public Guid ExperienceProposalId { get; private set; }
@@ -71,15 +72,23 @@ public class ExperienceRating
         if (errors.Count > 0)
             return Result<ExperienceRating>.Failure(errors);
 
+        var commentUnchanged = string.Equals(
+            Comment?.Trim(),
+            comment?.Trim(),
+            StringComparison.OrdinalIgnoreCase);
+
         Score = score;
         Comment = comment;
         CreatedAtUtc = updatedAtUtc;
 
-        // AC07: A new comment replaces the moderated comment.
-        // The new comment is visible and previous moderation is cleared.
-        IsCommentHidden = false;
-        CommentModerationReason = null;
-        CommentHiddenAtUtc = null;
+        // AC07: Keep moderation active if the tourist resubmits the same hidden comment.
+        // Clear moderation only when the comment is actually changed or removed.
+        if (!IsCommentHidden || !commentUnchanged)
+        {
+            IsCommentHidden = false;
+            CommentModerationReason = null;
+            CommentHiddenAtUtc = null;
+        }
 
         return Result<ExperienceRating>.Success(this);
     }
@@ -100,6 +109,8 @@ public class ExperienceRating
 
         if (string.IsNullOrWhiteSpace(reason))
             errors.Add("A moderation reason is required.");
+        else if (reason.Trim().Length > MaxModerationReasonLength)
+            errors.Add($"Moderation reason cannot exceed {MaxModerationReasonLength} characters.");
 
         if (errors.Count > 0)
             return Result<ExperienceRating>.Failure(errors);

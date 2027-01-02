@@ -241,11 +241,6 @@ public class CancellationDeadlineApiContractTests
             Task.FromResult(
                 Items.FirstOrDefault(p => p.ItineraryId == itineraryId && p.Id == proposalId));
 
-        public Task<ExperienceProposal?> GetByIdAsync(
-            Guid proposalId,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(Items.FirstOrDefault(p => p.Id == proposalId));
-
         public Task<IReadOnlyList<ExperienceProposal>> GetByItineraryAsync(
             Guid itineraryId,
             CancellationToken cancellationToken = default) =>
@@ -367,6 +362,12 @@ public class CancellationDeadlineApiContractTests
             CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<ExperienceRating>>(
                 Array.Empty<ExperienceRating>());
+
+        public Task<IReadOnlyDictionary<Guid, ExperienceRatingSummaryResponse>> GetSummariesByProposalIdsAsync(
+            IReadOnlyCollection<Guid> experienceProposalIds,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyDictionary<Guid, ExperienceRatingSummaryResponse>>(
+                new Dictionary<Guid, ExperienceRatingSummaryResponse>());
 
         public Task DeleteAsync(
             ExperienceRating rating,

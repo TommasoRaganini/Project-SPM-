@@ -15,11 +15,6 @@ public interface IExperienceProposalRepository
         Guid proposalId,
         CancellationToken cancellationToken = default);
 
-    // US13: Retrieves an experience proposal using only its identifier.
-    Task<ExperienceProposal?> GetByIdAsync(
-        Guid proposalId,
-        CancellationToken cancellationToken = default);
-
     Task<IReadOnlyList<ExperienceProposal>> GetByItineraryAsync(
         Guid itineraryId,
         CancellationToken cancellationToken = default);

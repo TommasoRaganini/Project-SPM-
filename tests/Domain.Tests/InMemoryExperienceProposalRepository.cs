@@ -37,21 +37,6 @@ internal sealed class InMemoryExperienceProposalRepository : IExperienceProposal
         return Task.FromResult(found);
     }
 
-    /// <summary>
-    /// US13:
-    /// Retrieves an experience proposal using only its identifier,
-    /// allowing the rating functionality to find the experience.
-    /// </summary>
-    public Task<ExperienceProposal?> GetByIdAsync(
-        Guid proposalId,
-        CancellationToken cancellationToken = default)
-    {
-        var found = Items.FirstOrDefault(p => p.Id == proposalId);
-
-        found?.RestoreState();
-        return Task.FromResult(found);
-    }
-
     public Task<IReadOnlyList<ExperienceProposal>> GetByItineraryAsync(
         Guid itineraryId,
         CancellationToken cancellationToken = default)

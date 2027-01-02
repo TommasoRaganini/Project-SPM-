@@ -1,4 +1,5 @@
 
+using Api.Filters;
 using Application.DTOs.Requests;
 using Application.DTOs.Responses;
 using Application.Interfaces;
@@ -190,7 +191,8 @@ public class ItinerariesController : ApiControllerBase
     /// Only the responsible editor can enable ranking (US14 AC08).
     /// </summary>
     [HttpPut("{id:guid}/segments/{segmentId:guid}/ranking/enable")]
-    [ProducesResponseType(typeof(ItinerarySegmentResponse), StatusCodes.Status200OK)]
+    [RequireEditorHeader("You are not authorized to manage ranking for this itinerary.")]
+    [ProducesResponseType(typeof(ItinerarySegmentDetailResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> EnableSegmentRanking(
@@ -213,7 +215,8 @@ public class ItinerariesController : ApiControllerBase
     /// Only the responsible editor can disable ranking (US14 AC08).
     /// </summary>
     [HttpPut("{id:guid}/segments/{segmentId:guid}/ranking/disable")]
-    [ProducesResponseType(typeof(ItinerarySegmentResponse), StatusCodes.Status200OK)]
+    [RequireEditorHeader("You are not authorized to manage ranking for this itinerary.")]
+    [ProducesResponseType(typeof(ItinerarySegmentDetailResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> DisableSegmentRanking(

@@ -81,7 +81,7 @@ public interface IItineraryService
     /// Enables experience ranking for an itinerary segment (US14 AC01).
     /// Only the responsible editor can perform this operation (US14 AC08).
     /// </summary>
-    Task<Result<ItinerarySegmentResponse>> EnableSegmentRankingAsync(
+    Task<Result<ItinerarySegmentDetailResponse>> EnableSegmentRankingAsync(
         Guid itineraryId,
         Guid segmentId,
         string authenticatedEditorId,
@@ -91,7 +91,7 @@ public interface IItineraryService
     /// Disables experience ranking for an itinerary segment (US14 AC01).
     /// Only the responsible editor can perform this operation (US14 AC08).
     /// </summary>
-    Task<Result<ItinerarySegmentResponse>> DisableSegmentRankingAsync(
+    Task<Result<ItinerarySegmentDetailResponse>> DisableSegmentRankingAsync(
         Guid itineraryId,
         Guid segmentId,
         string authenticatedEditorId,

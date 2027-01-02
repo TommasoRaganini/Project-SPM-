@@ -44,4 +44,20 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
 
         return base.CreateHost(builder);
     }
+
+    protected override void Dispose(bool disposing)
+    {
+        try
+        {
+            var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+                .UseNpgsql(TestConnectionString)
+                .Options;
+            using var db = new ApplicationDbContext(options);
+            db.Database.EnsureDeleted();
+        }
+        catch
+        {
+        }
+        base.Dispose(disposing);
+    }
 }

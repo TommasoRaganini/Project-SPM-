@@ -1,0 +1,18 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{tieFewerId}}/ratings"
+method: POST
+headers:
+  X-Session-Id: "22222222-2222-4222-8222-222222222222"
+  Content-Type: "application/json"
+body:
+  type: text
+  content: |-
+    {
+      "score": 4
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("200", () => pm.response.to.have.status(200));
+    language: text/javascript
+order: 15000

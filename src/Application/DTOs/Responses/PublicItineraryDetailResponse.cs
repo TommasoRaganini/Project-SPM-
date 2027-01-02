@@ -26,6 +26,7 @@ public record PublicItineraryDetailResponse(
         IReadOnlyCollection<ExperiencePackage> packages)
     {
         var proposalsById = proposals.ToDictionary(p => p.Id);
+        var publicExperiencesById = experiences.ToDictionary(e => e.Id);
 
         return new(
             itinerary.Id,
@@ -42,7 +43,7 @@ public record PublicItineraryDetailResponse(
                 .OrderBy(package => package.CreatedAtUtc)
                 .ThenBy(package => package.Id)
                 .Select(package =>
-                    PublicExperiencePackageResponse.FromEntity(package, proposalsById))
+                    PublicExperiencePackageResponse.FromEntity(package, proposalsById, publicExperiencesById))
                 .ToList()
         );
     }

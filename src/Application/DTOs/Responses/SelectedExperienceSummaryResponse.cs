@@ -22,21 +22,6 @@ public record SelectedExperienceSummaryResponse(
     DateTimeOffset? PlannedDateTime,
     DateTimeOffset? CancellationExpiry,
     string? CancellationStatus)
-    : PublicExperienceResponse(
-        Id,
-        SegmentId,
-        Title,
-        Description,
-        Latitude,
-        Longitude,
-        PricingType,
-        Price,
-        DurationMinutes,
-        CancellationDeadlineHours,
-        TimeSlots,
-        0,
-        null,
-        0)
 {
     public static SelectedExperienceSummaryResponse FromVisit(
         ExperienceProposal proposal,

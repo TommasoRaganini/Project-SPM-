@@ -1,4 +1,5 @@
 ﻿
+using Application.DTOs.Responses;
 using Application.Interfaces;
 using Domain.Entities;
 using Infrastructure.Persistence;
@@ -72,7 +73,42 @@ public class ExperienceRatingRepository : IExperienceRatingRepository
     {
         return await _context.ExperienceRatings
             .Where(rating => rating.ExperienceProposalId == experienceProposalId)
+            .OrderByDescending(rating => rating.CreatedAtUtc)
+            .ThenBy(rating => rating.Id)
             .ToListAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Computes rating summaries (average score and count) for multiple proposals in a single SQL GROUP BY query.
+    /// US13 AC06; US14 AC02, AC06.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<Guid, ExperienceRatingSummaryResponse>> GetSummariesByProposalIdsAsync(
+        IReadOnlyCollection<Guid> experienceProposalIds,
+        CancellationToken cancellationToken = default)
+    {
+        if (experienceProposalIds.Count == 0)
+            return new Dictionary<Guid, ExperienceRatingSummaryResponse>();
+
+        var distinctIds = experienceProposalIds.Distinct().ToList();
+
+        var grouped = await _context.ExperienceRatings
+            .AsNoTracking()
+            .Where(rating => distinctIds.Contains(rating.ExperienceProposalId))
+            .GroupBy(rating => rating.ExperienceProposalId)
+            .Select(group => new
+            {
+                ProposalId = group.Key,
+                Count = group.Count(),
+                Sum = group.Sum(rating => rating.Score)
+            })
+            .ToListAsync(cancellationToken);
+
+        return grouped.ToDictionary(
+            row => row.ProposalId,
+            row => new ExperienceRatingSummaryResponse(
+                row.ProposalId,
+                Math.Round((decimal)row.Sum / row.Count, 1, MidpointRounding.AwayFromZero),
+                row.Count));
     }
 
     /// <summary>

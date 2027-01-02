@@ -448,4 +448,101 @@ public class ExperienceRatingTests
         // Verify that the original timestamp has not changed.
         rating.CreatedAtUtc.Should().Be(_now);
     }
+
+    // ---------------------------------------------------------
+    // US13 AC07 - Moderation rules & bypass prevention
+    // ---------------------------------------------------------
+
+    [Fact]
+    public void AC07_HideComment_WithValidReason_ShouldHideAndTrimReason()
+    {
+        var rating = ExperienceRating.Create(
+            _experienceProposalId, _sessionId, 4, "Bad text", _now).Value!;
+
+        var hiddenAt = _now.AddMinutes(10);
+        var result = rating.HideComment("  Offensive language  ", hiddenAt);
+
+        result.IsSuccess.Should().BeTrue();
+        rating.IsCommentHidden.Should().BeTrue();
+        rating.CommentModerationReason.Should().Be("Offensive language");
+        rating.CommentHiddenAtUtc.Should().Be(hiddenAt);
+        rating.Score.Should().Be(4);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void AC07_HideComment_WithEmptyReason_ShouldFail(string reason)
+    {
+        var rating = ExperienceRating.Create(
+            _experienceProposalId, _sessionId, 4, "Bad text", _now).Value!;
+
+        var result = rating.HideComment(reason, _now.AddMinutes(10));
+
+        result.IsFailure.Should().BeTrue();
+        result.Errors.Should().Contain("A moderation reason is required.");
+        rating.IsCommentHidden.Should().BeFalse();
+    }
+
+    [Fact]
+    public void AC07_HideComment_WithReasonOver500Characters_ShouldFail()
+    {
+        var rating = ExperienceRating.Create(
+            _experienceProposalId, _sessionId, 4, "Bad text", _now).Value!;
+
+        var result = rating.HideComment(new string('R', 501), _now.AddMinutes(10));
+
+        result.IsFailure.Should().BeTrue();
+        result.Errors.Should().Contain("Moderation reason cannot exceed 500 characters.");
+        rating.IsCommentHidden.Should().BeFalse();
+    }
+
+    [Fact]
+    public void AC07_HideComment_WithoutComment_ShouldFail()
+    {
+        var rating = ExperienceRating.Create(
+            _experienceProposalId, _sessionId, 4, null, _now).Value!;
+
+        var result = rating.HideComment("No comment present", _now.AddMinutes(10));
+
+        result.IsFailure.Should().BeTrue();
+        result.Errors.Should().Contain("There is no comment to hide.");
+        rating.IsCommentHidden.Should().BeFalse();
+    }
+
+    [Fact]
+    public void AC07_UpdateKeepingSameHiddenComment_ShouldPreserveModeration()
+    {
+        var rating = ExperienceRating.Create(
+            _experienceProposalId, _sessionId, 3, "Hidden comment", _now).Value!;
+        var hiddenAt = _now.AddMinutes(5);
+        rating.HideComment("Inappropriate", hiddenAt).IsSuccess.Should().BeTrue();
+
+        var updateResult = rating.Update(5, "  hidden comment  ", _now.AddMinutes(10));
+
+        updateResult.IsSuccess.Should().BeTrue();
+        rating.Score.Should().Be(5);
+        rating.IsCommentHidden.Should().BeTrue();
+        rating.CommentModerationReason.Should().Be("Inappropriate");
+        rating.CommentHiddenAtUtc.Should().Be(hiddenAt);
+    }
+
+    [Theory]
+    [InlineData("Polite new comment")]
+    [InlineData(null)]
+    public void AC07_UpdateWithDifferentOrNullComment_ShouldClearModeration(string? newComment)
+    {
+        var rating = ExperienceRating.Create(
+            _experienceProposalId, _sessionId, 3, "Hidden comment", _now).Value!;
+        rating.HideComment("Inappropriate", _now.AddMinutes(5)).IsSuccess.Should().BeTrue();
+
+        var updateResult = rating.Update(4, newComment, _now.AddMinutes(10));
+
+        updateResult.IsSuccess.Should().BeTrue();
+        rating.Score.Should().Be(4);
+        rating.Comment.Should().Be(newComment);
+        rating.IsCommentHidden.Should().BeFalse();
+        rating.CommentModerationReason.Should().BeNull();
+        rating.CommentHiddenAtUtc.Should().BeNull();
+    }
 }

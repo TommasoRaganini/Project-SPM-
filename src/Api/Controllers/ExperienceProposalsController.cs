@@ -194,12 +194,13 @@ public class ExperienceProposalsController : ApiControllerBase
     }
 
     /// <summary>
-    /// US13 AC01, AC02: Creates or updates an anonymous rating for an approved experience.
+    /// US13 AC01, AC02, AC03, AC04, AC08: Creates or updates an anonymous rating for an approved experience.
     /// </summary>
     [HttpPost("{id:guid}/proposals/{proposalId:guid}/ratings")]
     [ProducesResponseType(typeof(ExperienceRatingResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> CreateRating(
         [FromRoute] Guid id,
         [FromRoute] Guid proposalId,
@@ -218,6 +219,48 @@ public class ExperienceProposalsController : ApiControllerBase
     }
 
     /// <summary>
+    /// US13 AC01, AC07: Retrieves all ratings for an experience belonging to an itinerary.
+    /// Hidden comments are returned as null.
+    /// </summary>
+    [HttpGet("{id:guid}/proposals/{proposalId:guid}/ratings")]
+    [ProducesResponseType(typeof(IReadOnlyList<ExperienceRatingResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetRatings(
+        [FromRoute] Guid id,
+        [FromRoute] Guid proposalId,
+        CancellationToken cancellationToken)
+    {
+        var result = await _ratingService.GetRatingsAsync(
+            id,
+            proposalId,
+            cancellationToken);
+
+        return ToActionResult(result);
+    }
+
+    /// <summary>
+    /// US13 AC05: Deletes the rating submitted from the caller's anonymous session.
+    /// </summary>
+    [HttpDelete("{id:guid}/proposals/{proposalId:guid}/ratings")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> DeleteRating(
+        [FromRoute] Guid id,
+        [FromRoute] Guid proposalId,
+        [FromHeader(Name = "X-Session-Id")] Guid? sessionId,
+        CancellationToken cancellationToken)
+    {
+        var result = await _ratingService.DeleteRatingAsync(
+            id,
+            proposalId,
+            sessionId ?? Guid.Empty,
+            cancellationToken);
+
+        return result.IsSuccess ? NoContent() : ToErrorResult(result);
+    }
+
+    /// <summary>
     /// US13 AC06:
     /// Retrieves the average score and total number of ratings
     /// associated with an experience proposal.
@@ -228,13 +271,14 @@ public class ExperienceProposalsController : ApiControllerBase
     [HttpGet("{id:guid}/proposals/{proposalId:guid}/ratings/summary")]
     [ProducesResponseType(typeof(ExperienceRatingSummaryResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetRatingSummary(
         [FromRoute] Guid id,
         [FromRoute] Guid proposalId,
         CancellationToken cancellationToken)
     {
-        // AC06: Retrieve the rating summary for the requested experience.
         var result = await _ratingService.GetRatingSummaryAsync(
+            id,
             proposalId,
             cancellationToken);
 
@@ -247,6 +291,7 @@ public class ExperienceProposalsController : ApiControllerBase
     /// The rating score remains unchanged.
     /// </summary>
     [HttpPut("{id:guid}/proposals/{proposalId:guid}/ratings/{ratingId:guid}/hide-comment")]
+    [RequireEditorHeader("You are not authorized to moderate ratings for this itinerary.")]
     [ProducesResponseType(typeof(ExperienceRatingResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -256,7 +301,7 @@ public class ExperienceProposalsController : ApiControllerBase
         [FromRoute] Guid proposalId,
         [FromRoute] Guid ratingId,
         [FromHeader(Name = "X-Editor-Id")] string? editorId,
-        [FromBody] HideExperienceRatingCommentRequest request,
+        [FromBody] HideExperienceRatingCommentRequest? request,
         CancellationToken cancellationToken)
     {
         var result = await _ratingService.HideCommentAsync(
@@ -264,7 +309,7 @@ public class ExperienceProposalsController : ApiControllerBase
             proposalId,
             ratingId,
             editorId ?? string.Empty,
-            request.Reason,
+            request?.Reason ?? string.Empty,
             cancellationToken);
 
         return ToActionResult(result);

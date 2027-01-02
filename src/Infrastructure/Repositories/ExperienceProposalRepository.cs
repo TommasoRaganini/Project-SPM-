@@ -37,25 +37,6 @@ public class ExperienceProposalRepository : IExperienceProposalRepository
         return proposal;
     }
 
-    /// <summary>
-    /// US13:
-    /// Retrieves an experience proposal using only its identifier,
-    /// allowing tourists to access an experience for rating.
-    /// </summary>
-    public async Task<ExperienceProposal?> GetByIdAsync(
-        Guid proposalId,
-        CancellationToken cancellationToken = default)
-    {
-        var proposal = await _context.ExperienceProposals
-            .Include(p => p.TimeSlots)
-            .FirstOrDefaultAsync(
-                p => p.Id == proposalId,
-                cancellationToken);
-
-        proposal?.RestoreState();
-        return proposal;
-    }
-
     public async Task<IReadOnlyList<ExperienceProposal>> GetByItineraryAsync(
         Guid itineraryId,
         CancellationToken cancellationToken = default)

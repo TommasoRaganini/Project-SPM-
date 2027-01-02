@@ -41,7 +41,9 @@ builder.Services.AddSwaggerGen(c =>
 {
     c.SchemaFilter<CancellationDeadlineFilter>();
     c.SchemaFilter<PlannedVisitFilter>();
+    c.SchemaFilter<ExperienceRatingFilter>();
     c.OperationFilter<CancellationDeadlineFilter>();
+    c.OperationFilter<ExperienceRatingFilter>();
 
     c.SwaggerDoc("v1", new()
     {
@@ -144,6 +146,20 @@ app.Use(async (context, next) =>
         await context.Response.WriteAsJsonAsync(new
         {
             error = "Participation changed during this request. Reload the itinerary and try again."
+        });
+    }
+    catch (DbUpdateException ex) when (
+        ex.InnerException is Npgsql.PostgresException
+        {
+            SqlState: "23505",
+            ConstraintName: "IX_experience_ratings_ExperienceProposalId_SessionId"
+        })
+    {
+        context.Response.StatusCode = StatusCodes.Status409Conflict;
+
+        await context.Response.WriteAsJsonAsync(new
+        {
+            error = "A rating for this experience and session was submitted concurrently. Please retry."
         });
     }
 });

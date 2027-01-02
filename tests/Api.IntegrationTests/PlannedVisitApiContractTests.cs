@@ -169,15 +169,10 @@ public class PlannedVisitApiContractTests
         repository.Items.Add(published);
         proposalRepository.Items.Add(proposal);
 
-        var ratingService = new TestRatingService();
-        var rankingService = new TestRankingService();
-
         var publicCatalogService = new PublicCatalogService(
             repository,
             proposalRepository,
             packageRepository,
-            ratingService,
-            rankingService,
             new FixedClock(now));
 
         var controller = new PublicCatalogController(publicCatalogService);
@@ -287,6 +282,14 @@ public class PlannedVisitApiContractTests
             .ContainSingle(w =>
                 w.ExperienceId == proposal.Id &&
                 w.Message == "Cancellation deadline expired");
+
+        // US12/US14 separation: personalization summary must not expose bogus ranking/rating fields.
+        var summaryJson = JsonSerializer.Serialize(summary, WebJson);
+        using var jsonDoc = JsonDocument.Parse(summaryJson);
+        var expJson = jsonDoc.RootElement.GetProperty("selectedExperiences")[0];
+        expJson.TryGetProperty("position", out _).Should().BeFalse();
+        expJson.TryGetProperty("averageScore", out _).Should().BeFalse();
+        expJson.TryGetProperty("ratingCount", out _).Should().BeFalse();
     }
 
     /// <summary>
@@ -295,65 +298,6 @@ public class PlannedVisitApiContractTests
     private sealed class FixedClock(DateTimeOffset now) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => now;
-    }
-
-    /// <summary>
-    /// Servizio rating di supporto.
-    /// I test di questo file non verificano le operazioni di valutazione.
-    /// </summary>
-    private sealed class TestRatingService : IExperienceRatingService
-    {
-        public Task<Result<ExperienceRatingResponse>> CreateOrUpdateRatingAsync(
-            Guid itineraryId,
-            Guid experienceProposalId,
-            Guid sessionId,
-            CreateExperienceRatingRequest request,
-            CancellationToken cancellationToken = default)
-            => throw new NotSupportedException();
-
-        public Task<Result<bool>> DeleteRatingAsync(
-            Guid experienceProposalId,
-            Guid sessionId,
-            CancellationToken cancellationToken = default)
-            => throw new NotSupportedException();
-
-        public Task<Result<ExperienceRatingSummaryResponse>> GetRatingSummaryAsync(
-            Guid experienceProposalId,
-            CancellationToken cancellationToken = default)
-        {
-            return Task.FromResult(
-                Result<ExperienceRatingSummaryResponse>.Success(
-                    new ExperienceRatingSummaryResponse(
-                        experienceProposalId,
-                        null,
-                        0)));
-        }
-
-        public Task<Result<ExperienceRatingResponse>> HideCommentAsync(
-            Guid itineraryId,
-            Guid experienceProposalId,
-            Guid ratingId,
-            string authenticatedEditorId,
-            string reason,
-            CancellationToken cancellationToken = default)
-            => throw new NotSupportedException();
-    }
-
-    /// <summary>
-    /// Servizio ranking di supporto.
-    /// In questi test il ranking non viene consultato.
-    /// </summary>
-    private sealed class TestRankingService : IExperienceRankingService
-    {
-        public Task<Result<IReadOnlyList<ExperienceRankingItemResponse>>> GetSegmentRankingAsync(
-            Guid itineraryId,
-            Guid segmentId,
-            CancellationToken cancellationToken = default)
-        {
-            return Task.FromResult(
-                Result<IReadOnlyList<ExperienceRankingItemResponse>>.Success(
-                    Array.Empty<ExperienceRankingItemResponse>()));
-        }
     }
 
     private sealed class StubItineraryRepository : IItineraryRepository
@@ -426,17 +370,6 @@ public class PlannedVisitApiContractTests
                 Items.FirstOrDefault(p =>
                     p.ItineraryId == itineraryId &&
                     p.Id == proposalId));
-        }
-
-        /// <summary>
-        /// US13: Retrieves an experience proposal using only its identifier.
-        /// </summary>
-        public Task<ExperienceProposal?> GetByIdAsync(
-            Guid proposalId,
-            CancellationToken cancellationToken = default)
-        {
-            return Task.FromResult(
-                Items.FirstOrDefault(p => p.Id == proposalId));
         }
 
         public Task<IReadOnlyList<ExperienceProposal>> GetByItineraryAsync(

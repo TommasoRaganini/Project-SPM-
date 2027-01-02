@@ -1,0 +1,13 @@
+$kind: http-request
+url: "{{baseUrl}}/api/itineraries/{{itineraryId}}/proposals/{{proposalId}}/ratings"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 200 OK", () => pm.response.to.have.status(200));
+      const items = pm.response.json();
+      pm.test("Two ratings returned", () => pm.expect(items.length).to.eql(2));
+      const r1 = items.find(x => x.id === pm.collectionVariables.get("rating1Id"));
+      pm.test("Moderated comment is null", () => { pm.expect(r1.isCommentHidden).to.eql(true); pm.expect(r1.comment).to.eql(null); });
+    language: text/javascript
+order: 18000
